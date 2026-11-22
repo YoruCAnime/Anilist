@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AniList Tracker
 // @namespace    yoruc.anilist.tracker
-// @version      5.3.0
+// @version      5.4.0
 // @description  Daily / weekly / watching board on your AniList profile: what airs today, this week, what you need to catch up on, one-click +1. Other people's profiles show what they are watching.
 // @author       YoruC
 // @license      MIT
@@ -24,6 +24,13 @@
  * INSTALL
  *   Install Tampermonkey, then open the @downloadURL link above: Tampermonkey shows an Install button.
  *   It finds your AniList name by itself (the account you are logged in with); updates come by themselves.
+ *
+ * WHAT CHANGED IN 5.4
+ *   - "Airing" box in the left column of your own profile, under your bio (like AniList's home-page Airing):
+ *     every show on your Watching list that is still airing. Shows airing today, then ones that aired yesterday,
+ *     come first; the rest follow by the next episode. A red bar under a cover = aired episodes you haven't
+ *     watched. Hover a cover for your progress and a + button (marks the next episode watched).
+ *     CONFIG.airingPanel = false turns it off.
  *
  * WHAT CHANGED IN 5.3
  *   - Every cover says "Watched" (green) or "Not yet watched" for the episode the card is about: today's episode
@@ -77,6 +84,9 @@
     countdownSource: "anilist",
     // How long the AnimeCountdown calendar is reused before it's downloaded again.
     animeCountdownCacheMinutes: 30,
+    // Your own profile: an "Airing" box in the left column (under your bio) with every show on your Watching list
+    // that is still airing. Aired today / yesterday first, then the next to air. Red bar = episodes not watched.
+    airingPanel: true,
   };
 
   // Page globals (al_token, history) live on the real window; with GM grants we run in a sandbox.
@@ -326,7 +336,8 @@
 
     const ids = entries.map((e) => e.media.id);
     const now = Math.floor(Date.now() / 1000);
-    const startToday = Math.floor(localDayStart(new Date()).getTime() / 1000) - 60;
+    // From the start of YESTERDAY: the Airing panel puts shows that aired yesterday at the top.
+    const startToday = Math.floor(localDayStart(new Date()).getTime() / 1000) - 86400 - 60;
     const endWindow = now + 8 * 86400;
     const airings = [];
 
@@ -1770,7 +1781,198 @@
     root = root || document.getElementById(ROOT);
     if (!root || !lastPayload) return;
     const simkl = getSource() === "animecountdown" && simklState !== "error" ? simklMap : null;
-    render(root, buildModel(lastPayload, simkl), lastUsername, lastKind, lastAllowEdit);
+    const model = buildModel(lastPayload, simkl);
+    render(root, model, lastUsername, lastKind, lastAllowEdit);
+    renderAiring(model);
+  }
+
+  /* ---------- Airing panel (left column of your own profile) ---------- */
+
+  const AIR_ID = "aca-airing";
+  const AIR_STYLE_ID = "aca-airing-style";
+
+  // AniList home-page style: "4h 42m", "1d 4h 42m" (no "in").
+  function airClock(unix, now) {
+    const mins = Math.max(0, Math.round((unix * 1000 - now) / 60000));
+    const d = Math.floor(mins / 1440);
+    const h = Math.floor((mins % 1440) / 60);
+    const m = mins % 60;
+    if (d > 0) return d + "d " + h + "h " + m + "m";
+    if (h > 0) return h + "h " + m + "m";
+    return m + "m";
+  }
+
+  function airAgo(unix, now) {
+    const mins = Math.max(0, Math.round((now - unix * 1000) / 60000));
+    if (mins < 60) return "aired " + mins + "m ago";
+    const h = Math.floor(mins / 60);
+    if (h < 24) return "aired " + h + "h ago";
+    return "aired yesterday";
+  }
+
+  // Still-airing Watching shows. Top: airing today (in time order) and then aired yesterday; below: next to air.
+  function airingItems(model) {
+    const now = model.now;
+    const today = localDayStart(new Date(now)).getTime() / 1000;
+    const yesterday = today - 86400;
+    const tomorrow = today + 86400;
+    const rows = [];
+    for (const item of model.items) {
+      if (item.status !== "RELEASING") continue;
+      const todayAir = item.airings.filter((a) => a.airingAt >= today && a.airingAt < tomorrow);
+      const yestAir = item.airings.filter((a) => a.airingAt >= yesterday && a.airingAt < today);
+      const up = upcomingOf(item);
+      let bucket = 2;
+      let key = up ? up.airingAt : Infinity;
+      // The episode this tile is about: an aired one you haven't watched (today / yesterday) else the next one.
+      let shown = up ? { episode: up.episode, airingAt: up.airingAt, aired: false } : null;
+      if (todayAir.length || yestAir.length) {
+        const recent = todayAir.length ? todayAir : yestAir;
+        bucket = todayAir.length ? 0 : 1;
+        key = recent[0].airingAt;
+        const airedUnseen = recent.filter((a) => a.airingAt * 1000 <= now && a.episode > (item.progress || 0));
+        if (airedUnseen.length) {
+          const a = airedUnseen[airedUnseen.length - 1];
+          shown = { episode: a.episode, airingAt: a.airingAt, aired: true };
+        }
+      }
+      rows.push({ item, bucket, key, shown, behind: behindOf(item) });
+    }
+    rows.sort((a, b) => a.bucket - b.bucket || a.key - b.key || a.item.title.localeCompare(b.item.title));
+    return rows;
+  }
+
+  function injectAiringStyles() {
+    if (document.getElementById(AIR_STYLE_ID)) return;
+    const css = `
+      #${AIR_ID} { margin: 0 0 25px; font-family: Overpass, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+      #${AIR_ID} * { box-sizing: border-box; }
+      #${AIR_ID} .aca-air-head { display: flex; align-items: baseline; justify-content: space-between; margin: 0 0 10px; }
+      #${AIR_ID} h2 { margin: 0; font-size: 1.4rem; font-weight: 500; color: rgb(var(--color-text, 92, 114, 138)); }
+      #${AIR_ID} .aca-air-count { font-size: 1.2rem; color: rgb(var(--color-text-lighter, 146, 153, 161)); }
+      #${AIR_ID} .aca-air-count b { color: rgb(var(--color-red, 232, 93, 117)); font-weight: 600; }
+      #${AIR_ID} .aca-air-box { background: rgb(var(--color-foreground, 21, 31, 46)); border-radius: 4px; padding: 14px; }
+      #${AIR_ID} .aca-air-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px 12px; }
+      #${AIR_ID} .aca-air-tile { position: relative; display: block; aspect-ratio: 85 / 115; border-radius: 3px; overflow: hidden;
+        background: rgb(var(--color-background, 11, 22, 34)); text-decoration: none; }
+      #${AIR_ID} .aca-air-tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+      #${AIR_ID} .aca-air-info { position: absolute; left: 0; right: 0; bottom: 0; padding: 5px 2px 6px; text-align: center;
+        background: rgba(31, 38, 49, 0.82); color: #fff; font-size: 1.15rem; line-height: 1.35; }
+      #${AIR_ID} .aca-air-info .aca-air-ep { display: block; }
+      #${AIR_ID} .aca-air-info .aca-air-when { display: block; font-weight: 600; }
+      #${AIR_ID} .aca-air-tile.is-behind { box-shadow: inset 0 -4px 0 rgb(var(--color-red, 232, 93, 117)); }
+      #${AIR_ID} .aca-air-tile.is-behind .aca-air-info { bottom: 4px; }
+      #${AIR_ID} .aca-air-tile.is-behind::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 4px;
+        background: rgb(var(--color-red, 232, 93, 117)); }
+      #${AIR_ID} .aca-air-tile.is-new .aca-air-when { color: #ffb3c0; }
+      #${AIR_ID} .aca-air-prog, #${AIR_ID} .aca-air-plus { position: absolute; top: 5px; opacity: 0; transition: opacity 0.15s;
+        border-radius: 12px; font-size: 1.15rem; font-weight: 700; line-height: 1; }
+      #${AIR_ID} .aca-air-prog { left: 5px; padding: 4px 7px; background: rgba(11, 22, 34, 0.85); color: #edf1f5; }
+      #${AIR_ID} .aca-air-plus { right: 5px; width: 26px; height: 26px; border: 0; padding: 0; cursor: pointer;
+        background: rgb(var(--color-blue, 61, 180, 242)); color: #fff; font-size: 1.7rem; font-family: inherit; }
+      #${AIR_ID} .aca-air-plus:hover { filter: brightness(1.12); }
+      #${AIR_ID} .aca-air-plus:disabled { cursor: progress; opacity: 1; filter: grayscale(0.4); }
+      #${AIR_ID} .aca-air-tile:hover .aca-air-prog, #${AIR_ID} .aca-air-tile:hover .aca-air-plus,
+      #${AIR_ID} .aca-air-tile:focus-within .aca-air-plus, #${AIR_ID} .aca-air-plus:disabled { opacity: 1; }
+      #${AIR_ID} .aca-air-empty { font-size: 1.3rem; color: rgb(var(--color-text-lighter, 146, 153, 161)); padding: 4px 2px; }
+    `;
+    const style = document.createElement("style");
+    style.id = AIR_STYLE_ID;
+    style.textContent = css;
+    (document.head || document.documentElement).appendChild(style);
+  }
+
+  // The left column of the profile Overview (bio, Activity History, favourites ...).
+  function airingAnchor() {
+    if (!CONFIG.airingPanel || lastKind !== "own" || !lastUsername) return null;
+    const content = findAnchor(lastUsername);
+    return content ? content.querySelector(":scope > .overview > .section") : null;
+  }
+
+  function placeAiring(col, box) {
+    const about = col.querySelector(":scope > .about");
+    const after = about && about.nextSibling;
+    if (about) {
+      if (box.previousSibling !== about || box.parentNode !== col) col.insertBefore(box, after);
+    } else if (col.firstChild !== box) col.insertBefore(box, col.firstChild);
+  }
+
+  function renderAiring(model) {
+    const col = airingAnchor();
+    let box = document.getElementById(AIR_ID);
+    if (!col) {
+      if (box) box.remove();
+      return;
+    }
+    injectAiringStyles();
+    if (!box) box = el("div", { id: AIR_ID });
+    placeAiring(col, box);
+
+    const rows = airingItems(model);
+    const now = model.now;
+    const behindCount = rows.filter((r) => r.behind > 0).length;
+    const tiles = rows.map((r) => {
+      const item = r.item;
+      const s = r.shown;
+      const watched = item.progress || 0;
+      const tip = [
+        item.title,
+        s ? "EP " + s.episode + (s.aired ? " aired " + formatTime(s.airingAt) + " " + relDay(s.airingAt).toLowerCase()
+          : " " + relDay(s.airingAt).toLowerCase() + " " + formatTime(s.airingAt)) : "no air date yet",
+        watched + (item.episodes ? "/" + item.episodes : "") + " watched",
+        r.behind > 0 ? r.behind + " aired episode" + (r.behind > 1 ? "s" : "") + " not watched" : "up to date",
+      ].join(" · ");
+      const when = !s
+        ? el("span", { class: "aca-air-when", text: "TBA" })
+        : s.aired
+          ? el("span", { class: "aca-air-when", text: airAgo(s.airingAt, now) })
+          : el("span", { class: "aca-air-when", "data-air-at": String(s.airingAt), text: airClock(s.airingAt, now) });
+      return el(
+        "a",
+        {
+          class: "aca-air-tile" + (r.behind > 0 ? " is-behind" : "") + (s && s.aired ? " is-new" : ""),
+          href: item.url,
+          title: tip,
+        },
+        [
+          el("img", { src: item.cover || item.bigCover, alt: "", loading: "lazy" }),
+          el("span", { class: "aca-air-prog", text: watched + (item.episodes ? "/" + item.episodes : "") }),
+          lastAllowEdit && (!item.episodes || watched < item.episodes)
+            ? el("button", {
+                class: "aca-air-plus",
+                type: "button",
+                title: "Mark EP " + (watched + 1) + " watched",
+                text: "+",
+                onclick: (e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  quickPlusOne(item, e.currentTarget, "+");
+                },
+              })
+            : null,
+          el("span", { class: "aca-air-info" }, [
+            el("span", { class: "aca-air-ep", text: s ? "Ep " + s.episode : item.title }),
+            when,
+          ]),
+        ]
+      );
+    });
+
+    box.replaceChildren(
+      el("div", { class: "aca-air-head" }, [
+        el("h2", { text: "Airing" }),
+        el("span", { class: "aca-air-count" }, [
+          rows.length + " airing",
+          behindCount ? " · " : "",
+          behindCount ? el("b", { text: behindCount + " to watch" }) : "",
+        ]),
+      ]),
+      el("div", { class: "aca-air-box" }, [
+        rows.length
+          ? el("div", { class: "aca-air-grid" }, tiles)
+          : el("div", { class: "aca-air-empty", text: "Nothing on your Watching list is airing right now." }),
+      ])
+    );
   }
 
   function renderError(root, err, onRetry) {
@@ -1795,7 +1997,7 @@
     route();
   }
 
-  async function quickPlusOne(item, btn) {
+  async function quickPlusOne(item, btn, label) {
     if (busy.has(item.id)) return;
     busy.add(item.id);
     btn.disabled = true;
@@ -1821,7 +2023,7 @@
       toast("Not saved: " + item.title + " (" + err.message + ")", "err");
       if (btn.isConnected) {
         btn.disabled = false;
-        btn.textContent = "+1";
+        btn.textContent = label || "+1";
       }
     } finally {
       busy.delete(item.id);
@@ -1993,6 +2195,14 @@
         node.classList.toggle("is-past", !c.upcoming);
         node.textContent = c.text;
       });
+      const air = document.getElementById(AIR_ID);
+      if (air)
+        air.querySelectorAll("[data-air-at]").forEach((node) => {
+          const unix = Number(node.getAttribute("data-air-at"));
+          if (!unix) return;
+          if (unix * 1000 <= now) crossed = true;
+          else node.textContent = airClock(unix, now);
+        });
       root.querySelectorAll("[data-fetched]").forEach((node) => {
         const at = Number(node.getAttribute("data-fetched"));
         if (at) node.textContent = " · updated " + agoText(now - at);
@@ -2040,6 +2250,8 @@
   function unmount() {
     const existing = document.getElementById(ROOT);
     if (existing) existing.remove();
+    const air = document.getElementById(AIR_ID);
+    if (air) air.remove();
     closeEditor();
     if (tickTimer) {
       clearInterval(tickTimer);
@@ -2211,6 +2423,12 @@
       if (!injecting && lastPayload && info.username === lastUsername && info.kind !== lastKind) {
         lastKind = info.kind;
         renderNow(root);
+      }
+      // The Airing box: put it back if AniList rebuilt the left column (or it went missing).
+      if (!injecting && lastPayload && CONFIG.airingPanel && lastKind === "own") {
+        const col = airingAnchor();
+        const box = document.getElementById(AIR_ID);
+        if (col && (!box || box.parentNode !== col)) renderNow(root);
       }
       if (beat % 60 === 0) staleCheck();
       return;

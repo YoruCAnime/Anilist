@@ -12,6 +12,9 @@ A daily / weekly board of your **Watching** list, right under the banner of your
 - **All**: your whole Watching list, next episode first
 - **+1** on a card marks the next episode watched; the **⋯** button edits status, episodes and score
 - Every cover says **Watched** or **Not yet watched** for that card's episode (red once it has aired, grey before)
+- **Airing** box in the left column of your profile, under your bio: every show you're watching that is still
+  airing. What aired today and yesterday comes first, a red bar marks episodes you haven't watched, and hovering a
+  cover shows your progress and a **+** button
 - On **other people's profiles** you see what *they* are watching (Today / Week / All, read only)
 
 It finds your account by itself: nothing to set up, just be logged in to AniList.
