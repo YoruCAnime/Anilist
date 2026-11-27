@@ -2,7 +2,7 @@
 // @name         AniList DMs
 // @namespace    exos.anilist.dms
 // @author       YoruC
-// @version      1.6.0
+// @version      1.6.1
 // @description  Your private AniList message conversations as DMs: a chat button bottom right, newest messages, a red number for new ones, live preview, emojis, likes, reply / edit / delete. Add conversations with +.
 // @homepageURL  https://github.com/YoruCAnime/Anilist/tree/main/dms
 // @updateURL    https://raw.githubusercontent.com/YoruCAnime/Anilist/refs/heads/main/dms/anilist-dms.user.js
@@ -27,7 +27,7 @@
   const CACHE_KEEP = 40;       // messages remembered per conversation for instant opening
   const GROUP_GAP = 600;       // seconds: back-to-back messages by the same person closer than this share one name / picture
 
-  const VERSION = '1.6.0'; // the same as @version above
+  const VERSION = '1.6.1'; // the same as @version above
   // YoruC's conversations: on the first start they are added for whoever is IN them (the two people of each),
   // nobody else (AniList doesn't show private messages to others, and the script checks you are one of the two).
   const DEFAULT_THREADS = [1191588367, 1186054861];
@@ -2106,7 +2106,9 @@
       keep(b);
       b.addEventListener('click', () => {
         const before = t.ta.value.slice(0, t.ta.selectionStart);
-        wrap(t, (before && !/\n$/.test(before) ? '\n' : '') + 'img' + STK_SIZE + '(' + stkUrl(x.c, true) + ')\n', '', '');
+        // stickers picked one after another stay on one line (side by side); a new row starts after other text
+        const row = /img\d*\([^()\s]+\)[ \t]*$/.test(before);
+        wrap(t, (row ? (/[ \t]$/.test(before) ? '' : ' ') : before && !/\n$/.test(before) ? '\n' : '') + 'img' + STK_SIZE + '(' + stkUrl(x.c, true) + ') ', '', '');
         store.set('adm:recentStk', [x.c, ...recentStk().filter(c => c !== x.c)].slice(0, 24));
       });
       return b;
