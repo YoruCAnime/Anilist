@@ -7,6 +7,7 @@ Your private AniList message chats as DMs: a small chat button in the bottom-rig
 - Newest messages at the bottom, last 10 shown, older ones with **Show older**
 - Red number + a quiet "nya" when someone writes (sound and volume in ⋯, can be turned off)
 - Live preview while you type, emojis, GIFs, pictures, videos, YouTube, spoilers - just like AniList
+- **Stickers**: Doro (NIKKE), Spice and Wolf (Holo) and SNAFU tabs in the emoji box, each starting with Hi / Good morning / Good night, plus a search box for stickers and emojis ("doro food", "holo sad", "good night", "heart")
 - Click a picture or video to see it big
 - Drag the top bar to move the chat, drag an edge to resize; click the top bar to hide it (the chat button brings it back)
 - Text size in ⋯
