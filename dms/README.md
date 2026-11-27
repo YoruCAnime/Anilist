@@ -7,6 +7,8 @@ Your private AniList message chats as DMs: a small chat button in the bottom-rig
 - Newest messages at the bottom, last 10 shown, older ones with **Show older**
 - Red number + a quiet "nya" when someone writes (sound and volume in ⋯, can be turned off)
 - Live preview while you type, emojis, GIFs, pictures, videos, YouTube, spoilers - just like AniList
+- **Stickers** in the 😊 box: about 900, sorted into tabs - **Doro** (NIKKE), **Doro friends** (other NIKKE girls as Doros), **Holo** stickers and **Spice and Wolf** GIFs, **SNAFU** (Oregairu) stickers and GIFs. Quick buttons for Yukino, Yui, Iroha, Hachiman, Holo…
+- **Search** the 😊 box: emojis by name ("cry", "heart"), stickers by name or character ("doro dance", "yukino", "holo"), and **More stickers from 7TV** looks through all of 7TV for more. Enter puts in the first result. **S / M / L** sets the sticker size. Stickers are normal `img(link)` pictures, so everyone sees them, even without the plugin
 - Click a picture or video to see it big
 - Drag the top bar to move the chat, drag an edge to resize; click the top bar to hide it (the chat button brings it back)
 - Text size in ⋯
