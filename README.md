@@ -12,6 +12,7 @@ by **YoruC**
 | **AniList DMs** | PC + Firefox for Android (Tampermonkey) | [Guide + install](dms) |
 | **AniList Tracker** | PC (Chrome, Brave, Edge, Firefox + Tampermonkey) | [Guide + install](tracker) |
 | **AniList Hide Media** | PC + Firefox for Android (Tampermonkey) | [Guide + install](hide-media) |
+| **MultiLive** | Android app (APK) | [Guide + install](multilive) |
 | **watchreading** | Bio card (Cloudflare + Tampermonkey on PC) | [Guide + install](watchreading) |
 
 AniList App makes AniList on your phone feel like an app: a bottom bar (Home, Watching, Search, Alerts, Me), double-tap
@@ -38,3 +39,6 @@ Hide Media folds away every picture, GIF and video other people send in the DMs 
 until you click it.
 
 watchreading is a "Currently Watching / Reading" card for your bio that updates itself.
+
+MultiLive is an Android app for Bigo Live, Tango Live and Panda Live that shows only the stream (no chat, gifts or
+pop-ups), with recording, snapshots, slow motion, speed control and its own gallery.
