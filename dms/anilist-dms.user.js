@@ -2,7 +2,7 @@
 // @name         AniList DMs
 // @namespace    exos.anilist.dms
 // @author       YoruC
-// @version      1.6.1
+// @version      1.6.2
 // @description  Your private AniList message conversations as DMs: a chat button bottom right, newest messages, a red number for new ones, live preview, emojis, likes, reply / edit / delete. Add conversations with +.
 // @homepageURL  https://github.com/YoruCAnime/Anilist/tree/main/dms
 // @updateURL    https://raw.githubusercontent.com/YoruCAnime/Anilist/refs/heads/main/dms/anilist-dms.user.js
@@ -27,7 +27,7 @@
   const CACHE_KEEP = 40;       // messages remembered per conversation for instant opening
   const GROUP_GAP = 600;       // seconds: back-to-back messages by the same person closer than this share one name / picture
 
-  const VERSION = '1.6.1'; // the same as @version above
+  const VERSION = '1.6.2'; // the same as @version above
   // YoruC's conversations: on the first start they are added for whoever is IN them (the two people of each),
   // nobody else (AniList doesn't show private messages to others, and the script checks you are one of the two).
   const DEFAULT_THREADS = [1191588367, 1186054861];
@@ -1215,6 +1215,7 @@
     if (T !== t) return;
     liveStop(t);
     const es = t.es = new EventSource(FB.db + '/' + LP + '/' + k.room + '/m.json?auth=' + encodeURIComponent(a.tok));
+    t.esAt = Date.now();
     let data = {}, n = 0;
     const changed = async () => {
       const my = ++n;
@@ -1229,6 +1230,7 @@
       liveUpdated(t);
     };
     const onPut = (ev, patch) => {
+      t.esAt = Date.now(); t.esTry = 0;
       let d; try { d = JSON.parse(ev.data); } catch (e) { return; }
       if (!d) return;
       const parts = String(d.path || '/').split('/').filter(Boolean);
@@ -1242,8 +1244,33 @@
     };
     es.addEventListener('put', ev => onPut(ev, false));
     es.addEventListener('patch', ev => onPut(ev, true));
-    es.addEventListener('auth_revoked', () => { liveStop(t); setTimeout(() => { if (T === t) liveStream(t); }, 500); });
-    es.addEventListener('cancel', () => liveStop(t));
+    es.addEventListener('keep-alive', () => { t.esAt = Date.now(); }); // Firebase sends one every 30 s
+    es.addEventListener('auth_revoked', () => liveAgain(t, es, 500));
+    es.addEventListener('cancel', () => liveAgain(t, es, 5000));
+    // 1.6.2: a dropped connection (wifi, sleep, a phone tab in the background) would retry with the old sign-in and
+    // then give up for good: start a fresh stream instead, and load what came in meanwhile
+    es.onerror = () => liveAgain(t, es, Math.min(30e3, 2000 * 2 ** Math.min(t.esTry || 0, 4)));
+  }
+  function liveAgain(t, es, wait) {
+    if (t.es !== es) return;
+    liveStop(t);
+    t.esTry = (t.esTry || 0) + 1;
+    if (t.esTry >= 2) { const fa = store.get('adm:fb', null); if (fa && fa.exp) store.set('adm:fb', Object.assign(fa, { exp: 0 })); } // failing again: a fresh sign-in
+    clearTimeout(t.esWait);
+    t.esWait = setTimeout(() => {
+      t.esWait = 0;
+      if (T !== t || t.es) return;
+      liveStream(t);
+      liveFetch(t.id).then(() => liveUpdated(t)).catch(() => {});
+    }, wait);
+  }
+  // the open chat's stream is checked now and then: gone, closed or silent for 75 s (no keep-alive) = start it again
+  function liveWatch(t) {
+    if (!t || T !== t || !liveKeyRaw(t.id) || t.esWait && !t.es) return;
+    if (!t.es || t.es.readyState === 2 || Date.now() - (t.esAt || 0) > 75e3) {
+      liveStream(t);
+      liveFetch(t.id).then(() => liveUpdated(t)).catch(() => {});
+    }
   }
   function liveUpdated(t) {
     if (T !== t) return;
@@ -1686,7 +1713,14 @@
       }
       store.set('adm:info', info);
       for (const id of ids) announce(id, cacheOf(id).msgs);
-      for (const id of ids) if (liveKeyRaw(id)) { try { await liveFetch(id); liveAnnounce(id); await liveCopy(id); } catch (e) {} }
+      for (const id of ids) if (liveKeyRaw(id)) {
+        try {
+          const was = JSON.stringify(liveMsgsOf(id).map(m => [m.id, m.md]));
+          await liveFetch(id);
+          if (T && T.id === id && JSON.stringify(liveMsgsOf(id).map(m => [m.id, m.md])) !== was) liveUpdated(T);
+          liveAnnounce(id); await liveCopy(id);
+        } catch (e) {}
+      }
       // first run ever: what is already there counts as read
       if (!store.get('adm:seeded', false)) {
         for (const id of ids) markSeen(id, cacheOf(id).msgs || []);
@@ -1750,7 +1784,7 @@
     stickBottom(t);
     refreshOpen(t, true);
     liveStream(t);
-    t.timer = setInterval(() => { if (document.visibilityState === 'visible' && ui.open) refreshOpen(t); }, OPEN_POLL_MS);
+    t.timer = setInterval(() => { liveWatch(t); if (document.visibilityState === 'visible' && ui.open) refreshOpen(t); }, OPEN_POLL_MS);
     if (!touch) setTimeout(() => { if (T === t) t.ta.focus({ preventScroll: true }); }, 50);
   }
 
@@ -2561,7 +2595,9 @@
       if (ui.open && !T && listStale) { listStale = false; renderList(); }
       pollAll(false);
       if (T && ui.open) refreshOpen(T);
+      liveWatch(T);
     });
+    window.addEventListener('online', () => { if (T) { clearTimeout(T.esWait); T.esWait = 0; liveStop(T); } liveWatch(T); }); // back online: at once
     // times like "5m" stay current
     setInterval(() => { if (ui.open && !T && !document.hidden) renderList(); else if (ui.open && !T) listStale = true; }, 60000);
   }
