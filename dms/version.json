@@ -1,1 +1,1 @@
-{ "version": "1.6.2", "notes": "Live chat reconnects by itself after a dropped connection, sleep or a phone tab in the background" }
+{ "version": "1.6.3", "notes": "Your conversation list survives a killed or cleaned browser" }

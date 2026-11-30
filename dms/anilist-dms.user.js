@@ -2,7 +2,7 @@
 // @name         AniList DMs
 // @namespace    exos.anilist.dms
 // @author       YoruC
-// @version      1.6.2
+// @version      1.6.3
 // @description  Your private AniList message conversations as DMs: a chat button bottom right, newest messages, a red number for new ones, live preview, emojis, likes, reply / edit / delete. Add conversations with +.
 // @homepageURL  https://github.com/YoruCAnime/Anilist/tree/main/dms
 // @updateURL    https://raw.githubusercontent.com/YoruCAnime/Anilist/refs/heads/main/dms/anilist-dms.user.js
@@ -27,7 +27,7 @@
   const CACHE_KEEP = 40;       // messages remembered per conversation for instant opening
   const GROUP_GAP = 600;       // seconds: back-to-back messages by the same person closer than this share one name / picture
 
-  const VERSION = '1.6.2'; // the same as @version above
+  const VERSION = '1.6.3'; // the same as @version above
   // YoruC's conversations: on the first start they are added for whoever is IN them (the two people of each),
   // nobody else (AniList doesn't show private messages to others, and the script checks you are one of the two).
   const DEFAULT_THREADS = [1191588367, 1186054861];
@@ -36,16 +36,56 @@
   // ---- small helpers ----------------------------------------------------------
   const store = {
     get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
-    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
+    set(k, v) {
+      const txt = JSON.stringify(v);
+      try { localStorage.setItem(k, txt); } catch (e) {
+        // 1.6.3: anilist.co's storage is full - make room (the plugin's own message caches are fetched again) and try once more
+        try {
+          const drop = [];
+          for (let i = 0; i < localStorage.length; i++) { const x = localStorage.key(i); if (x && x !== k && /^adm:(m|lm|draft):/.test(x)) drop.push(x); }
+          drop.forEach(x => localStorage.removeItem(x));
+          localStorage.setItem(k, txt);
+        } catch (e2) {}
+      }
+      if (BACKUP_KEYS.includes(k)) contactsBackupSoon();
+    },
     del(k) { try { localStorage.removeItem(k); } catch (e) {} },
   };
+  const BACKUP_KEYS = ['adm:threads', 'adm:info', 'adm:pins', 'adm:me', 'adm:seen', 'adm:lseen'];
+  let backupReady = false, backupTimer = 0; // nothing is backed up before start-up has checked the backup (a wiped list must not overwrite it)
+  // the backup copy of your list lives in its own small IndexedDB (kept apart from the page storage)
+  function contactsDb(mode, job) {
+    return new Promise((resolve, reject) => {
+      const open = indexedDB.open('adm-contacts', 1);
+      open.onupgradeneeded = () => open.result.createObjectStore('kv', { keyPath: 'id' });
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const db = open.result, tx = db.transaction('kv', mode), q = job(tx.objectStore('kv'));
+        tx.oncomplete = () => { db.close(); resolve(q.result); };
+        tx.onerror = tx.onabort = () => { db.close(); reject(tx.error); };
+      };
+    });
+  }
+  function contactsBackupSoon() {
+    if (!backupReady) return;
+    clearTimeout(backupTimer);
+    backupTimer = setTimeout(() => {
+      // what is in memory (the page storage may have refused to save it)
+      const rec = { id: 'contacts', at: Date.now(), me: me || store.get('adm:me', 0), threads: threads.slice(), info: Object.assign({}, info), pins: store.get('adm:pins', []),
+        seen: Object.assign({}, store.get('adm:seen', {}), seen), lseen: store.get('adm:lseen', {}) };
+      // the page storage did not take the list (full)? then the next start trusts this copy
+      rec.unsaved = JSON.stringify(store.get('adm:threads', null)) !== JSON.stringify(rec.threads);
+      contactsDb('readwrite', os => os.put(rec)).catch(() => {});
+    }, 1500);
+  }
   const touch = matchMedia('(pointer: coarse)').matches;
   const ui = Object.assign({ open: false, thread: 0, big: false, enterSends: !touch, smartPaste: true, preview: true, min: false, sound: true, soundPick: 'new', volume: 0.15, textSize: 1 }, store.get('adm:ui', {}));
   const saveUi = () => store.set('adm:ui', ui);
   let info = store.get('adm:info', {});
   // your conversations (1.0 / 1.1 only saved the list once you changed it: take it from what they remembered)
   let threads = store.get('adm:threads', null) || Object.keys(info).map(Number).filter(Boolean);
-  store.set('adm:threads', threads);   // id -> {kind, other{id,name,av}, count, lastT, lastUid, snip, locked, origin}
+  if (threads.length && store.get('adm:threads', null) === null) store.set('adm:threads', threads);
+  if (threads.length) store.set('adm:built', true); // a list that was there: never add chats by surprise   // id -> {kind, other{id,name,av}, count, lastT, lastUid, snip, locked, origin}
   let seen = store.get('adm:seen', {});   // id -> newest reply id you have seen
   let me = store.get('adm:me', 0);
 
@@ -1634,6 +1674,7 @@
   function removeThread(id) {
     threads = store.get('adm:threads', threads).filter(x => x !== id);
     store.set('adm:threads', threads);
+    if (!threads.length) store.set('adm:emptyOk', true); else store.del('adm:emptyOk');
     delete info[id]; store.set('adm:info', info);
     store.del('adm:m:' + id); store.del('adm:draft:' + id);
     store.set('adm:pins', pinsNow().filter(x => x !== id));
@@ -2578,14 +2619,50 @@
   });
   let listStale = false;
 
+  // 1.6.3: a browser killed while it was saving (or a crash, or a cleaner) could leave the list empty: take the backup copy
+  let restored = false;
+  async function restoreContacts() {
+    let rec = null;
+    try { rec = await contactsDb('readonly', os => os.get('contacts')); } catch (e) {}
+    if (!rec || !(rec.threads || []).length || (me && rec.me && rec.me !== me)) return;
+    if ((threads.length || store.get('adm:emptyOk', false)) && !rec.unsaved) return;
+    store.set('adm:built', true);
+    threads = rec.threads.slice(); info = Object.assign({}, rec.info || {}, info);
+    if (!me && rec.me) { me = rec.me; store.set('adm:me', me); }
+    store.set('adm:threads', threads); store.set('adm:info', info);
+    if ((rec.pins || []).length && !store.get('adm:pins', []).length) store.set('adm:pins', rec.pins);
+    seen = Object.assign({}, rec.seen || {}, store.get('adm:seen', {})); store.set('adm:seen', seen); // read stays read
+    store.set('adm:lseen', Object.assign({}, rec.lseen || {}, store.get('adm:lseen', {})));
+    store.set('adm:seeded', true); // these were read before
+  }
+  // ...and with no backup either (the site's data was wiped): your private message chats are found on AniList again
+  // (a fresh / wiped start, or an empty list you did not empty yourself; the default chats may already be back)
+  async function rebuildContacts() {
+    if (!me || store.get('adm:emptyOk', false) || (threads.length && store.get('adm:built', false))) return;
+    let list;
+    try { list = await loadSuggestions(); } catch (e) { return; }
+    const ids = list.filter(x => x.priv && x.n > 0 && !threads.includes(x.id)).slice(0, 12).map(x => x.id);
+    try {
+      if (ids.length) {
+        const d = await gql('query{' + ids.map((id, k) => `r${k}:Activity(id:${id}){${ACT}}`).join(' ') + '}');
+        threads = store.get('adm:threads', threads);
+        ids.forEach((id, k) => { const meta = metaOf(d['r' + k]); if (meta && !threads.includes(id)) { info[id] = Object.assign(info[id] || {}, meta); threads.push(id); } });
+        store.set('adm:threads', threads); store.set('adm:info', info);
+        renderAll();
+      }
+      store.set('adm:built', true);
+    } catch (e) {}
+  }
+
   function start() {
     if (!document.body || !document.head) return setTimeout(start, 200);
+    if (!restored) { restoreContacts().catch(() => {}).then(() => { restored = true; backupReady = true; contactsBackupSoon(); start(); }); return; }
     // logged out: nothing to show (AniList keeps the logged-in user in localStorage "auth")
     if (!token() && !localStorage.getItem('auth')) { setTimeout(start, 5000); return; }
     build();
     if (ui.open) { panel.hidden = false; if (ui.thread && threads.includes(ui.thread)) openThread(ui.thread); else showList(); }
     renderBadge();
-    askMe().then(addDefaults).then(() => pollAll(true));
+    askMe().then(addDefaults).then(rebuildContacts).then(() => pollAll(true));
     checkUpdate();
     setInterval(() => checkUpdate(), 20 * 60e3); // itself at most once an hour, shared by every tab
     setInterval(checkUpdate, 20 * 60e3);
