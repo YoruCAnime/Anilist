@@ -2,7 +2,7 @@
 // @name         AniList DMs
 // @namespace    exos.anilist.dms
 // @author       YoruC
-// @version      1.7.3
+// @version      1.7.4
 // @description  Your private AniList message conversations as DMs: a chat button bottom right, newest messages, a red number for new ones, live preview, emojis, likes, reply / edit / delete. Add conversations with +.
 // @homepageURL  https://github.com/YoruCAnime/Anilist/tree/main/dms
 // @updateURL    https://raw.githubusercontent.com/YoruCAnime/Anilist/refs/heads/main/dms/anilist-dms.user.js
@@ -27,7 +27,7 @@
   const CACHE_KEEP = 40;       // messages remembered per conversation for instant opening
   const GROUP_GAP = 600;       // seconds: back-to-back messages by the same person closer than this share one name / picture
 
-  const VERSION = '1.7.3'; // the same as @version above
+  const VERSION = '1.7.4'; // the same as @version above
   // YoruC's conversations: on the first start they are added for whoever is IN them (the two people of each),
   // nobody else (AniList doesn't show private messages to others, and the script checks you are one of the two).
   const DEFAULT_THREADS = [1191588367, 1186054861];
@@ -2624,11 +2624,12 @@
   async function restoreContacts() {
     let rec = null;
     try { rec = await contactsDb('readonly', os => os.get('contacts')); } catch (e) {}
-    if (!rec || !(rec.threads || []).length || (me && rec.me && rec.me !== me)) return;
+    if (!rec || !(rec.threads || []).length) return;
+    if (!me) { try { const d = await gql(Q_ME); if (d.Viewer && d.Viewer.id) { me = d.Viewer.id; store.set('adm:me', me); } } catch (e) {} } // whose list is it? only the logged-in account's own
+    if (!me || rec.me !== me) return;
     if ((threads.length || store.get('adm:emptyOk', false)) && !rec.unsaved) return;
     store.set('adm:built', true);
     threads = rec.threads.slice(); info = Object.assign({}, rec.info || {}, info);
-    if (!me && rec.me) { me = rec.me; store.set('adm:me', me); }
     store.set('adm:threads', threads); store.set('adm:info', info);
     if ((rec.pins || []).length && !store.get('adm:pins', []).length) store.set('adm:pins', rec.pins);
     seen = Object.assign({}, rec.seen || {}, store.get('adm:seen', {})); store.set('adm:seen', seen); // read stays read

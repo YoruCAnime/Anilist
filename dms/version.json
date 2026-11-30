@@ -1,1 +1,1 @@
-{ "version": "1.7.3", "notes": "Your conversation list survives a full or cleaned storage, a killed browser or a crash" }
+{ "version": "1.7.4", "notes": "The backup of your conversation list is only ever restored for your own account" }
