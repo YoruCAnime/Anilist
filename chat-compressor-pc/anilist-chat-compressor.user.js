@@ -2,7 +2,7 @@
 // @name         AniList Chat View
 // @namespace    exos.anilist.chatview
 // @author       YoruC
-// @version      2.9
+// @version      2.9.1
 // @description  Fast, compact chat view for AniList activity threads, only on direct activity links (anilist.co/activity/ID). Loads just the newest replies instead of the whole thread. Home, profile overview and feeds are left untouched.
 // @match        https://anilist.co/*
 // @grant        none
@@ -317,6 +317,8 @@
     root.querySelectorAll('[data-content]').forEach(n => {
       picsIn(new DOMParser().parseFromString(n.getAttribute('data-content') || '', 'text/html'), out);
     });
+    // since AniList's late-November 2026 update the closed spoiler's content sits in a <template> instead
+    root.querySelectorAll('template').forEach(t => { if (t.content) picsIn(t.content, out); });
     return out;
   }
   function warmPics(box) {
