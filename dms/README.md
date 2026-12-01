@@ -7,7 +7,8 @@ Your private AniList message chats as DMs: a small chat button in the bottom-rig
 - Newest messages at the bottom, last 10 shown, older ones with **Show older**
 - Red number + a quiet "nya" when someone writes (sound and volume in ⋯, can be turned off)
 - Live preview while you type, emojis, GIFs, pictures, videos, YouTube, spoilers - just like AniList
-- **Stickers**: Doro (NIKKE), Spice and Wolf (Holo) and SNAFU tabs in the emoji box, each starting with Hi / Good morning / Good night, plus a search box for stickers and emojis ("doro food", "holo sad", "good night", "heart")
+- **Stickers**: Waguri (The Fragrant Flower Blooms with Dignity), Doro (NIKKE), Spice and Wolf (Holo), SNAFU, Yui (SNAFU) and Cute tabs, each set starting with its greetings (Hi / Good morning / Good night / Bye), a **GIF** tab with every moving sticker, plus a search box for stickers and emojis ("waguri", "good night", "bye", "hug", "doro food", "gif")
+- Every emoji and sticker tab sits in a column on the left of the emoji box, sticker sets first, so you see them all at once
 - Click a picture or video to see it big
 - Drag the top bar to move the chat, drag an edge to resize; click the top bar to hide it (the chat button brings it back)
 - Text size in ⋯
