@@ -112,6 +112,13 @@ different repo (for example `YourName/videos`; the folder defaults to the top of
   add the repo; Contents stays **Read and write**) → **Update**. Or paste a separate token for videos.
 - **Choose a video** → **Upload and add** adds it as `webm(link)`, AniList's video code, which plays **MP4** too.
   MP4 (H.264) or WebM, up to 25 MB. Size doesn't apply to videos.
+- **Videos play in every browser through GitHub Pages.** GitHub's raw links send videos as an unknown file, which
+  some browsers refuse to play, so the picker links videos through your repo's Pages site
+  (`yourname.github.io/videos/...`) instead. It turns Pages on by itself if your token may (Pages **and**
+  Administration: Read and write); otherwise turn it on once yourself: the videos repo → **Settings** → **Pages** →
+  **Deploy from a branch** → `main` / `(root)` → **Save**. A new video takes Pages about a minute to publish; the picker
+  waits for it before adding the link. Videos you posted before keep their old link: pick them again from
+  **Your videos** to get the new one.
 - Picked a video on the GIF screen (or a GIF on the Video screen)? It switches over by itself.
 
 > **About the token:** it stays in Tampermonkey on your device and is only ever sent to `api.github.com`.

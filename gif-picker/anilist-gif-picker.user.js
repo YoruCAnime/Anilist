@@ -2,7 +2,7 @@
 // @name         AniList GIF & Picture Picker
 // @namespace    exos.anilist.gifpicker
 // @author       YoruC
-// @version      1.5.9
+// @version      1.6.0
 // @description  A GIF button in AniList's comment toolbar: search Tenor GIFs, SFW booru pictures (Safebooru, Konachan.net) and YouTube videos, or upload your own GIFs and videos to your GitHub repos, see previews and tap one (or pick several) to put img(link) into your comment, at the size you choose. Works in Tampermonkey on PC and on Firefox for Android.
 // @match        https://anilist.co/*
 // @grant        GM_xmlhttpRequest
@@ -140,6 +140,34 @@
 
   const encPath = p => p.split('/').map(encodeURIComponent).join('/');
   const rawUrl = (c, path) => 'https://raw.githubusercontent.com/' + c.repo + '/' + encPath(c.branch || 'main') + '/' + encPath(path);
+  // 1.6.0: videos are linked through the repo's GitHub Pages site (github.io) once it has one. raw.githubusercontent.com
+  // sends every video as an unknown file (application/octet-stream + nosniff), which some browsers will not play;
+  // github.io sends it as video/mp4 / video/webm. The upload turns Pages on by itself (needs the token's Pages permission).
+  const pagesCache = {};
+  async function pagesBase(c, turnOn) {
+    const k = c.repo + '@' + (c.branch || 'main');
+    if (pagesCache[k] || (pagesCache[k] === '' && !turnOn)) return pagesCache[k];
+    let base = '';
+    try {
+      let r = await requestFull('https://api.github.com/repos/' + c.repo + '/pages', { headers: ghHeaders(c) });
+      if (r.status === 404 && turnOn) {
+        r = await requestFull('https://api.github.com/repos/' + c.repo + '/pages', { method: 'POST', headers: ghHeaders(c),
+          data: JSON.stringify({ build_type: 'legacy', source: { branch: c.branch || 'main', path: '/' } }) });
+      }
+      const j = ghJson(r.text);
+      const src = j.source || {};
+      // only a site built from this branch's top folder has every file of the repo at the same path
+      if ((r.status === 200 || r.status === 201) && j.build_type !== 'workflow' && (!src.branch || src.branch === (c.branch || 'main')) && (!src.path || src.path === '/'))
+        base = String(j.html_url || ('https://' + c.repo.split('/')[0].toLowerCase() + '.github.io/' + c.repo.split('/')[1] + '/')).replace(/^http:/, 'https:').replace(/\/?$/, '/');
+    } catch (e) { /* no answer: the raw link */ }
+    pagesCache[k] = base;
+    return base;
+  }
+  // a raw.githubusercontent.com link of this repo -> the same file on its Pages site
+  const toPages = (c, base, url) => {
+    const pre = 'https://raw.githubusercontent.com/' + c.repo + '/' + encPath(c.branch || 'main') + '/';
+    return base && url.startsWith(pre) ? base + url.slice(pre.length) : url;
+  };
 
   // the time fileName() put in a name (base 36 ms, maybe followed by a -xxxx retry part); 0 for other names
   function upTime(name) {
@@ -159,9 +187,10 @@
     if (r.status !== 200) throw new Error('GitHub answered ' + r.status);
     const j = ghJson(r.text);
     if (!Array.isArray(j)) return [];
+    const pbase = video ? await pagesBase(c, false) : '';
     return j.filter(f => f && f.type === 'file' && (video ? VID_EXT : PIC_EXT).test(f.name))
       .map((f, i) => {
-        const url = rawUrl(c, f.path);
+        const url = toPages(c, pbase, rawUrl(c, f.path));
         return { key: 'up:' + url, src: 'upload', url, full: url, thumb: url, title: upTitle(f.name), gif: /\.gif$/i.test(f.name), video: !!video,
           page: f.html_url || '', bytes: f.size, sha: f.sha, t: upTime(f.name), i };
       })
@@ -1257,11 +1286,33 @@
         if (!done.length) { upLogSave({ error: failed.length ? failed[0].msg : 'Upload failed' }); say(failed.length ? failed[0].msg : 'Upload failed', 'bad'); return; }
         upLogSave({});
         say((done.length > reused ? 'Uploaded ' + (done.length - reused) + ' in ' + Math.max(1, Math.round(upLog.totalMs / 1000)) + ' s' : 'Already in your repo') + '. Adding to your comment…', 'good');
+        // videos: through GitHub Pages (github.io plays in every browser; raw.githubusercontent.com does not).
+        // A new upload takes Pages about a minute to publish: wait for it, so the comment never gets a dead link.
+        let pagesNote = '';
+        if (vid) {
+          const base = await pagesBase(conf, true);
+          if (!base) pagesNote = ' (GitHub Pages is off for ' + conf.repo + ', so some browsers may not play it: turn it on in the repo: Settings > Pages > Deploy from a branch > ' + (conf.branch || 'main') + ' / root)';
+          else {
+            const t0 = Date.now();
+            for (const it of done) {
+              const pu = toPages(conf, base, it.url);
+              if (pu === it.url) continue;
+              let ok = false;
+              while (!ok && Date.now() - t0 < 240000) {
+                say('Publishing on GitHub Pages so every browser plays it… ' + Math.round((Date.now() - t0) / 1000) + ' s (new videos take about a minute)', 'good');
+                ok = await loads(pu + '?t=' + Date.now(), true);
+                if (!ok) await new Promise(r => setTimeout(r, 5000));
+              }
+              if (ok) Object.assign(it, { url: pu, full: pu, thumb: pu, key: 'up:' + pu });
+              else pagesNote = ' (GitHub Pages was slow, so this one has the raw link)';
+            }
+          }
+        }
         // GitHub's raw links answer within seconds of the upload: wait briefly so the comment never gets a dead link
-        await Promise.all(done.filter(it => it.fresh).map(async it => {
+        await Promise.all(done.filter(it => it.fresh && /raw\.githubusercontent\.com/.test(it.url)).map(async it => {
           for (let i = 0; i < 4; i++) { if (await loads(it.url + (i ? '?t=' + i : ''), vid)) return; await new Promise(r => setTimeout(r, 1500)); }
         }));
-        deliverUploads(done.map(it => Object.assign({}, it, { fresh: undefined, sha: undefined, i: undefined, t: undefined })), failed, v, reused);
+        deliverUploads(done.map(it => Object.assign({}, it, { fresh: undefined, sha: undefined, i: undefined, t: undefined })), failed, v, reused, pagesNote);
       });
       body.append(
         el('h3', {}, vid ? 'Upload your own videos' : 'Upload your own'),
@@ -1321,7 +1372,7 @@
     // Uploads ALWAYS end up in the comment, even when the picker was closed meanwhile; Pick several does not hold
     // them back (1.3.2 only picked them, and a closed picker dropped them without a word). No comment box left: the
     // code is copied to paste in.
-    function deliverUploads(items, failed, v, reused) {
+    function deliverUploads(items, failed, v, reused, note) {
       for (const it of items.slice().reverse()) recent = [it].concat(recent.filter(r => r.url !== it.url));
       recent = recent.slice(0, 36);
       store.set('recent', recent);
@@ -1330,7 +1381,7 @@
       const fresh = items.length - (reused || 0);
       const what = (!reused ? (items.length > 1 ? items.length + ' uploaded' : 'Uploaded')
         : !fresh ? (reused > 1 ? reused + ' were already in your repo: reused them' : 'Already in your repo: reused it')
-        : fresh + ' uploaded, ' + reused + ' already in your repo (reused)') + (failed.length ? ' (' + failed.length + ' failed: ' + failed.map(f => f.name + ': ' + f.msg).join('; ') + ')' : '');
+        : fresh + ' uploaded, ' + reused + ' already in your repo (reused)') + (failed.length ? ' (' + failed.length + ' failed: ' + failed.map(f => f.name + ': ' + f.msg).join('; ') + ')' : '') + (note || '');
       const open = P && P.st === st;
       if (ta && insertText(ta, code)) {
         if (open && !S.keepOpen) closePicker(); else if (open) v.remove();

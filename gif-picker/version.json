@@ -1,1 +1,1 @@
-{ "version": "1.5.9", "notes": "A short refusal from GitHub is sent again by itself (no wrong token message)" }
+{ "version": "1.6.0", "notes": "Uploaded videos are linked through GitHub Pages (github.io), so they play in every browser; Pages is turned on by itself" }
