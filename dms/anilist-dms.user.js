@@ -2,7 +2,7 @@
 // @name         AniList DMs
 // @namespace    exos.anilist.dms
 // @author       YoruC
-// @version      1.7.5
+// @version      1.7.6
 // @description  Your private AniList message conversations as DMs: a chat button bottom right, newest messages, a red number for new ones, live preview, emojis, likes, reply / edit / delete. Add conversations with +.
 // @homepageURL  https://github.com/YoruCAnime/Anilist/tree/main/dms
 // @updateURL    https://raw.githubusercontent.com/YoruCAnime/Anilist/refs/heads/main/dms/anilist-dms.user.js
@@ -27,7 +27,7 @@
   const CACHE_KEEP = 40;       // messages remembered per conversation for instant opening
   const GROUP_GAP = 600;       // seconds: back-to-back messages by the same person closer than this share one name / picture
 
-  const VERSION = '1.7.5'; // the same as @version above
+  const VERSION = '1.7.6'; // the same as @version above
   // YoruC's conversations: on the first start they are added for whoever is IN them (the two people of each),
   // nobody else (AniList doesn't show private messages to others, and the script checks you are one of the two).
   const DEFAULT_THREADS = [1191588367, 1186054861];
@@ -1035,12 +1035,13 @@
   // ---- live chat (1.4.0) -------------------------------------------------------------------
   // A private chat can go live: messages travel through Firebase at once (no AniList cooldown), scrambled with a key
   // that only exists inside the private AniList chat itself (one reply holding "dmslive:<key>", hidden here), so
-  // Firebase only ever holds scrambled text under a room name made from that key. Once a day one of the two plugins
-  // copies the live messages into the AniList chat as one reply and deletes them from Firebase.
+  // Firebase only ever holds scrambled text under a room name made from that key. Once the chat has been quiet for
+  // 5 minutes (1.7.6; before: once a day) one of the two plugins copies the live messages into the AniList chat as one
+  // reply and deletes them from Firebase.
   const FB = { key: 'AIzaSyAY7BQxQuq3PiglS475Qj3Oqwv1NOHzCLU', db: 'https://yoru-dms-default-rtdb.europe-west1.firebasedatabase.app' };
   const LIVE_RE = /dmslive:([A-Za-z0-9_-]{43})/;
   const LIVE_CHUNK = 3000, LIVE_MAX = 20000;
-  const liveDay = () => +store.get('adm:testCopyMs', 0) || 24 * 3600e3; // a day between copies (tests shorten it)
+  const liveQuiet = () => +store.get('adm:testCopyMs', 0) || 5 * 60e3; // 1.7.6: copied once nobody wrote for this long (tests shorten it)
   const isKeyMsg = m => !!(m && typeof m.md === 'string' && LIVE_RE.test(m.md));
   // 1.4.3: the daily copy stays in the AniList chat, but in the plugin it is shown as the ordinary live bubbles it came from
   const COPY_RE = /^\s*(?:⚡|&#9889;)\uFE0F?\s*__Live chat__\s*\n+__[^\n]+?__ · /;
@@ -1350,15 +1351,15 @@
   function liveBtn(i) {
     if (!T || !(i.private && i.kind === 'message') || i.locked) return null;
     const has = !!liveKeyRaw(T.id), on = liveOn(T.id);
-    return hb('⚡', !has ? 'Turn on live chat: no waiting between messages; they are copied into this AniList chat once a day'
-      : on ? 'Live chat is on (copied into this AniList chat once a day). Click to send through AniList instead'
+    return hb('⚡', !has ? 'Turn on live chat: no waiting between messages; they are copied into this AniList chat when the chat goes quiet (5 min)'
+      : on ? 'Live chat is on (copied into this AniList chat when the chat goes quiet). Click to send through AniList instead'
         : 'Live chat is off for you. Click to turn it back on', () => liveToggle(T), { class: 'adm-hb adm-live' + (on ? ' adm-on' : '') });
   }
   function liveHint(t) {
     if (!t || !t.hint || t.hint.classList.contains('adm-bad')) return;
-    t.hint.textContent = liveOn(t.id) ? '⚡ Live · copied to AniList once a day' : (ui.enterSends ? 'Enter sends · Shift+Enter new line' : 'Ctrl+Enter sends');
+    t.hint.textContent = liveOn(t.id) ? '⚡ Live · copied to AniList after 5 quiet minutes' : (ui.enterSends ? 'Enter sends · Shift+Enter new line' : 'Ctrl+Enter sends');
   }
-  // once a day: one plugin claims the copy, posts the live messages as one reply (more parts on the next checks if
+  // once the chat is quiet (1.7.6): one plugin claims the copy, posts the live messages as one reply (more parts on the next checks if
   // they are long) and deletes what it posted from Firebase
   function liveText(msgs) {
     const when = tms => { const d = new Date(tms); return d.toLocaleDateString([], { day: 'numeric', month: 'short' }) + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); };
@@ -1372,11 +1373,11 @@
     let claim = store.get('adm:lcopy:' + id, 0);
     if (!claim) {
       if (!msgs.length) return;
+      const now = Date.now();
+      if (now - msgs.reduce((x, m) => Math.max(x, m.tms), 0) < liveQuiet()) return;   // 1.7.6: still chatting: wait until it is quiet
       const sr = await fbReq('/' + LP + '/' + k.room + '/s');
       const old = sr.ok ? await sr.json() : null;
-      const now = Date.now();
-      if (old && old.at && now - old.at < liveDay()) return;
-      if (!old && now - msgs[0].tms < liveDay()) return; // the first copy: a day after the first live message
+      if (old && old.at && now - old.at < Math.min(60e3, liveQuiet())) return;          // the other plugin has just copied
       const w = await fbReq('/' + LP + '/' + k.room + '/s', 'PUT', { at: now, by: a.uid });
       if (!w.ok) return;
       await liveWait(3000);
@@ -2298,7 +2299,7 @@
     row.classList.toggle('adm-mine', !!me && m.uid === me);
     const tm = row.querySelector('.adm-tm');
     tm.textContent = clock(m.t) + (m.origin ? ' · first message' : '') + (m.edited ? ' · edited' : '') + (m.live ? ' ⚡' : '');
-    if (m.live) tm.title = (m.p === 'copy' ? 'Live message (saved in the AniList chat) · ' : 'Live message (copied into the AniList chat once a day) · ') + new Date(m.t * 1000).toLocaleString();
+    if (m.live) tm.title = (m.p === 'copy' ? 'Live message (saved in the AniList chat) · ' : 'Live message (copied into the AniList chat after 5 quiet minutes) · ') + new Date(m.t * 1000).toLocaleString();
     else tm.title = new Date(m.t * 1000).toLocaleString();
     const like = row.querySelector('[data-act="like"]');
     if (like) { like.textContent = m.liked ? '♥' : '♡'; like.title = m.liked ? 'Unlike' : 'Like'; }
