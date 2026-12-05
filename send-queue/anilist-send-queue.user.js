@@ -2,7 +2,7 @@
 // @name         AniList Send Queue
 // @namespace    exos.anilist.sendqueue
 // @author       YoruC
-// @version      1.0.1
+// @version      1.0.2
 // @description  When AniList says "slow down" (Too Many Requests), your reply / status / message / forum comment is not lost: it waits in a small queue, you see it with a countdown, and it is posted by itself the moment AniList allows it.
 // @homepageURL  https://github.com/YoruCAnime/Anilist/tree/main/send-queue
 // @updateURL    https://raw.githubusercontent.com/YoruCAnime/Anilist/refs/heads/main/send-queue/anilist-send-queue.user.js
@@ -36,6 +36,10 @@
     SaveMessageActivity: { name: 'Message', link: (v, d) => d && d.id ? '/activity/' + d.id : '' },
     SaveThreadComment: { name: 'Forum comment', link: (v, d) => v.threadId ? '/forum/thread/' + v.threadId + (d && d.id ? '/comment/' + d.id : '') : '' },
   };
+  // 1.0.2: only posts written in AniList's own comment boxes are looked after (they carry AniList's own request
+  // wording). Posts sent by other scripts (DMs, Chat View, the App, ...) pass through untouched, exactly as before:
+  // those scripts have their own waiting and retrying, and two of us doing it could post something twice.
+  const SITE_RE = /\$(asMod|isLocked|parentCommentId)\b/;
   const KIND_RE = new RegExp('\\b(' + Object.keys(KIND).join('|') + ')\\s*\\(');
 
   // ---- small helpers ----------------------------------------------------------
@@ -105,10 +109,11 @@
 
   // A post we look after? Returns what is needed to send it again, or null.
   function parse(input, init) {
-    if (!init || typeof init.body !== 'string' || String(init.method || '').toUpperCase() !== 'POST' || !isGql(input)) return null;
+    if (!init || typeof init.body !== 'string' || !KIND_RE.test(init.body) || !SITE_RE.test(init.body)) return null; // one quick look, nothing else
+    if (String(init.method || '').toUpperCase() !== 'POST' || !isGql(input)) return null;
     const j = JSON.parse(init.body);
     const m = typeof j.query === 'string' && /\bmutation\b/.test(j.query) && j.query.match(KIND_RE);
-    if (!m) return null;
+    if (!m || !j.variables || typeof (j.variables.text != null ? j.variables.text : j.variables.comment) !== 'string') return null;
     const headers = {};
     new Headers(init.headers || {}).forEach((v, k) => { headers[k] = v; });
     return { kind: m[1], body: init.body, headers };
@@ -272,7 +277,13 @@
     if (navigator.locks && navigator.locks.request) navigator.locks.request('asq-adopt', adoptNow).catch(() => {});
     else adoptNow();
   }
-  setInterval(() => { if (jobs.length) save(); adopt(); }, 5000);
+  // every 5 s while this tab has posts of its own; otherwise one small look every 20 s, and only in the tab you are looking at
+  let beatN = 0;
+  setInterval(() => {
+    beatN++;
+    if (jobs.length) { save(); adopt(); }
+    else if (beatN % 4 === 0 && !document.hidden && localStorage.getItem(KEY) !== '[]' && localStorage.getItem(KEY) != null) adopt();
+  }, 5000);
   window.addEventListener('pagehide', () => { leaving = true; save(0); }); // gone: another tab (or this page after a reload) may take them at once
   window.addEventListener('pageshow', e => {
     leaving = false;
@@ -360,6 +371,8 @@
   const needsYou = j => j.state === 'failed' || j.state === 'ask';
   function render() {
     if (!document.body) return;
+    if (jobs.length && !ticker) ticker = setInterval(tick, 1000);
+    if (!jobs.length && !root) return;
     if (!document.getElementById('asq-css')) document.head.append(el('style', { id: 'asq-css' }, CSS));
     try { ghosts(); } catch (e) {}
     const shown = jobs.filter(needsYou);
@@ -378,12 +391,13 @@
     headText.textContent = '⚡ ' + shown.length + ' not sent';
   }
 
-  // the countdown: once a second, only while something waits
-  setInterval(() => {
-    if (!jobs.length || !document.body) return;
+  // the countdown: once a second, and only while a post waits (no timer runs otherwise)
+  let ticker = 0;
+  function tick() {
+    if (!jobs.length) { clearInterval(ticker); ticker = 0; return; }
     for (const job of jobs) if (job.ghost) for (const n of job.ghost.querySelectorAll('[data-asq]')) n.textContent = statusOf(job);
     try { ghosts(); } catch (e) {}
-  }, 1000);
+  }
 
   function start() { render(); adopt(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
