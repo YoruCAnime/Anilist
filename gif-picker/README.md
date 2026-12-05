@@ -155,7 +155,3 @@ To look right away: Tampermonkey icon → **AniList GIF & Picture Picker** → *
 - **Upload says the token is not allowed to write:** edit the token on GitHub and give it **Contents: Read and write**
   for that repo (or make a new one), then **Change** → paste it → **Save and check**.
 - Something else: open an issue on this repo describing what you saw.
-
-## License
-
-[MIT](LICENSE) - free to use, change and share.

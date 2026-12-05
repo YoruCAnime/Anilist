@@ -54,7 +54,3 @@ To update later: open the same link again and click **Update**.
 - It only talks to anilist.co. No server, no account, no key.
 - Waiting posts are kept in your browser only, and removed once they are posted.
 - One tiny extra request per slow down, to learn how long AniList wants you to wait. Nothing else.
-
-## License
-
-MIT, see [LICENSE](LICENSE).

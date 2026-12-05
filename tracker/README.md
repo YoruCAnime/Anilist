@@ -35,7 +35,3 @@ Updates come by themselves through Tampermonkey.
 
 At the top of the script (`CONFIG`): `showOthers` (board on other people's profiles), `layout` (`cards` / `rows` /
 `list`), `titleLanguage` (`english` / `romaji` / `preferred`).
-
-## License
-
-MIT, see [LICENSE](LICENSE).

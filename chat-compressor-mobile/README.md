@@ -68,7 +68,3 @@ const DEBUG = false;     // true = a small green status line at the top-left, fo
   in the add-on. Reload the page.
 - **Still nothing:** set `DEBUG = true` in the script. A green line at the top-left then says what it's
   waiting for.
-
-## License
-
-[MIT](LICENSE) - free to use, change and share.

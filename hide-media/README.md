@@ -28,7 +28,3 @@ Tampermonkey icon > AniList Hide Media:
 - **Hiding on / off**
 - **Hide my own messages too: on / off**
 - **On the site too**: also fold away pictures in posts on AniList (feed, replies, forum, bios, reviews)
-
-## License
-
-MIT, see [LICENSE](LICENSE).

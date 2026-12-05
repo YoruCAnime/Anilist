@@ -34,7 +34,3 @@ To update later: open the same link again and click **Update**.
 - On the notifications page it only works while the tab is in front of you, and does nothing while idle.
 - Covers it has already shown are remembered, so revisits need no requests. It asks AniList's API for at most
   20 lookups a minute and backs off on errors.
-
-## License
-
-MIT, see [LICENSE](LICENSE).

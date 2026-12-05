@@ -76,7 +76,3 @@ const GROUP_MESSAGES = false;  // true = hide picture + name on back-to-back mes
 - **Nothing changes on the page:** make sure you're on a direct link (`anilist.co/activity/<number>`), the
   script is switched on in Tampermonkey, and (Chrome / Brave / Edge) Developer mode is on. Reload the page.
 - **Something looks wrong:** click **Full thread** to use AniList's normal view, then open an issue on this repo describing what you saw.
-
-## License
-
-[MIT](LICENSE) - free to use, change and share.
