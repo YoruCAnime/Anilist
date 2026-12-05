@@ -7,7 +7,7 @@ refused with "Too Many Requests" / "slow down", and you have to press Publish ag
 
 With this userscript the post is not refused: it **waits in a queue and is posted by itself** the moment AniList allows it.
 
-![preview](preview.png)
+![preview](waiting.png)
 
 - Works for **replies** to activities, **status posts**, **messages** on profiles and **forum comments**, anywhere on
   AniList: Global, Following, your own activities, other people's, a single activity page
