@@ -12,6 +12,7 @@ by **YoruC**
 | **AniList DMs** | PC + Firefox for Android (Tampermonkey) | [Guide + install](dms) |
 | **AniList Tracker** | PC (Chrome, Brave, Edge, Firefox + Tampermonkey) | [Guide + install](tracker) |
 | **AniList Hide Media** | PC + Firefox for Android (Tampermonkey) | [Guide + install](hide-media) |
+| **AniList Send Queue** | PC + Firefox for Android (Tampermonkey) | [Guide + install](send-queue) |
 | **watchreading** | Bio card (Cloudflare + Tampermonkey on PC) | [Guide + install](watchreading) |
 
 AniList App makes AniList on your phone feel like an app: a bottom bar (Home, Watching, Search, Alerts, Me), double-tap
@@ -36,5 +37,8 @@ week, what you need to catch up on, with one-click +1. Other people's profiles s
 
 Hide Media folds away every picture, GIF and video other people send in the DMs chat, like a spoiler,
 until you click it.
+
+Send Queue keeps a reply, status, message or forum comment that AniList refused with "slow down" and posts it by
+itself as soon as AniList allows it, with a countdown where the reply will appear.
 
 watchreading is a "Currently Watching / Reading" card for your bio that updates itself.
