@@ -1,1 +1,1 @@
-{"version": "1.7.6", "notes": "Live messages are copied into the AniList chat after 5 quiet minutes (one reply), not once a day"}
+{"version": "1.7.7", "notes": "Videos uploaded to GitHub that would not play for some people now play (the chat fetches them itself when the browser refuses the link)"}
