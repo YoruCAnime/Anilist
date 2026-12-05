@@ -7,9 +7,9 @@ refused with "Too Many Requests" / "slow down", and you have to press Publish ag
 
 With this userscript the post is not refused: it **waits in a queue and is posted by itself** the moment AniList allows it.
 
-![preview](waiting.png)
+![A reply waiting above the comment box, with a countdown](waiting-reply.png)
 
-- Works for **replies** to activities, **status posts**, **messages** on profiles and **forum comments**, anywhere on
+- For what you write in **AniList's own comment boxes**: **replies** to activities, **status posts**, **messages** on profiles and **forum comments**, anywhere on
   AniList: Global, Following, your own activities, other people's, a single activity page
 - The waiting reply is shown **right above the box you wrote it in**, with a countdown, so you see where it will appear.
   No extra buttons or boxes on the page
@@ -45,11 +45,15 @@ With this userscript the post is not refused: it **waits in a queue and is poste
 
 To update later: open the same link again and click **Update**.
 
-## Private and light
+## Light, private, and it leaves other plugins alone
 
+- It only runs on anilist.co. Other sites never see it.
+- While AniList is not asking you to slow down it does nothing: no timers, nothing added to the page, nothing stored.
+- It does not touch what other AniList scripts send (DMs, Chat View, the App and so on). They keep working exactly
+  as before, with their own waiting.
 - It only talks to anilist.co. No server, no account, no key.
 - Waiting posts are kept in your browser only, and removed once they are posted.
-- It makes no requests of its own: it only sends your post again when AniList said to wait.
+- One tiny extra request per slow down, to learn how long AniList wants you to wait. Nothing else.
 
 ## License
 
