@@ -11,12 +11,14 @@ With this userscript the post is not refused: it **waits in a queue and is poste
 
 - Works for **replies** to activities, **status posts**, **messages** on profiles and **forum comments**, anywhere on
   AniList: Global, Following, your own activities, other people's, a single activity page
-- The waiting reply is shown **right above the box you wrote it in**, with a countdown, so you see where it will appear
-- A small **⚡ box bottom left** lists everything that waits. Write more while you wait: they are posted in order
+- The waiting reply is shown **right above the box you wrote it in**, with a countdown, so you see where it will appear.
+  No extra buttons or boxes on the page
+- Write more while you wait: they are posted in order
 - When it is posted, AniList shows it like any normal reply
 - **Cancel** a waiting post, or **Try now**
 - Close or reload the page while something waits: it is kept and posted from your next AniList page.
-  If the page closed in the very moment of sending, it asks first, so nothing is posted twice
+  Only if a post could not be sent, or the page closed in the very moment of sending, a small box bottom left
+  asks what to do (send it, copy the text, discard), so nothing is lost or posted twice
 - Nothing shows while AniList is not asking you to slow down
 
 > It can't make AniList's limit go away: other people only see your reply once AniList has taken it. The wait is

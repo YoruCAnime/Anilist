@@ -2,7 +2,7 @@
 // @name         AniList Send Queue
 // @namespace    exos.anilist.sendqueue
 // @author       YoruC
-// @version      1.0.0
+// @version      1.0.1
 // @description  When AniList says "slow down" (Too Many Requests), your reply / status / message / forum comment is not lost: it waits in a small queue, you see it with a countdown, and it is posted by itself the moment AniList allows it.
 // @homepageURL  https://github.com/YoruCAnime/Anilist/tree/main/send-queue
 // @updateURL    https://raw.githubusercontent.com/YoruCAnime/Anilist/refs/heads/main/send-queue/anilist-send-queue.user.js
@@ -29,7 +29,6 @@
   const GIVE_UP_MS = 20 * 60e3;   // a post that AniList keeps refusing this long stops trying by itself
   const OLD_MS = 30 * 60e3;       // a post left over from a closed tab older than this asks before it is sent
   const STALE_MS = 15000;         // a tab that hasn't been heard from this long is gone: its posts are taken over
-  const SENT_SHOW_MS = 8000;      // "Sent" stays on screen this long
 
   const KIND = {
     SaveActivityReply: { name: 'Reply', link: (v, d) => v.activityId ? '/activity/' + v.activityId : '' },
@@ -215,11 +214,7 @@
       if (err || !job.shown) { drop(job); return; }
     }
     if (err) { job.state = 'failed'; job.err = 'AniList said: ' + short(err, 120); save(); render(); return; }
-    job.state = 'sent';
-    job.link = KIND[job.kind].link(varsOf(job), data);
-    if (job.ghost) { job.ghost.remove(); job.ghost = null; }
-    save(); render();
-    setTimeout(() => drop(job), SENT_SHOW_MS);
+    drop(job); // posted (a post left over from a closed page: it is on AniList now)
   }
 
   // ---- buttons --------------------------------------------------------------------
@@ -333,11 +328,9 @@
   function row(job) {
     const btn = (text, fn, pri) => el('button', { class: 'asq-btn' + (pri ? ' asq-pri' : ''), type: 'button', onclick: e => { e.stopPropagation(); fn(e.currentTarget); } }, text);
     const b = [];
-    if (job.state === 'waiting') b.push(btn(job.live ? 'Cancel' : 'Discard', () => cancel(job)));
     if (job.state === 'failed') b.push(btn('Try again', () => again(job), true));
     if (job.state === 'ask') b.push(btn('Send it', () => again(job), true));
     if (job.state === 'failed' || job.state === 'ask') b.push(btn('Copy text', x => copy(job, x)), btn('Discard', () => cancel(job)));
-    if (job.state === 'sent' && job.link) b.push(el('a', { class: 'asq-btn', href: job.link }, 'Open'));
     return el('div', { class: 'asq-row asq-' + job.state },
       el('div', { class: 'asq-top' }, nameOf(job), el('span', { 'data-asq': job.id }, statusOf(job))),
       el('div', { class: 'asq-text' }, short(textOf(varsOf(job)), 300) || '(no text)'),
@@ -355,48 +348,40 @@
           el('div', { class: 'asq-top' }, '⚡ Waiting to be posted', el('span', { 'data-asq': job.id }, statusOf(job))),
           el('div', { class: 'asq-text' }, short(textOf(varsOf(job)), 600)),
           el('div', { class: 'asq-note' }, 'AniList asked to slow down. This is posted by itself, you can keep browsing.'),
-          el('div', { class: 'asq-btns' }, el('button', { class: 'asq-btn', type: 'button', onclick: () => cancel(job) }, 'Cancel')));
+          el('div', { class: 'asq-btns' }, el('button', { class: 'asq-btn', type: 'button', onclick: () => cancel(job) }, 'Cancel'),
+            el('button', { class: 'asq-btn', type: 'button', title: 'Ask AniList again right now', onclick: tryNow }, 'Try now')));
       }
       if (job.ghost.nextSibling !== job.box || !job.ghost.isConnected) { try { job.box.parentNode.insertBefore(job.ghost, job.box); } catch (e) {} }
     }
   }
 
-  function headLine() {
-    const n = jobs.filter(j => j.shown && (j.state === 'waiting' || j.state === 'sending' || j.state === 'new')).length;
-    const bad = jobs.filter(j => j.state === 'failed' || j.state === 'ask').length;
-    if (n) return '⚡ ' + n + ' waiting' + (leftOf() > 0 ? ' · ' + mmss(leftOf()) : '');
-    if (bad) return '⚡ ' + bad + ' not sent';
-    return '⚡ Sent';
-  }
-
+  // 1.0.1: no box for posts that simply wait (the message above the comment box is enough). The small box bottom
+  // left only comes up when a post needs you: it could not be sent, or it is left over from a closed page.
+  const needsYou = j => j.state === 'failed' || j.state === 'ask';
   function render() {
     if (!document.body) return;
-    const shown = jobs.filter(j => j.shown);
+    if (!document.getElementById('asq-css')) document.head.append(el('style', { id: 'asq-css' }, CSS));
+    try { ghosts(); } catch (e) {}
+    const shown = jobs.filter(needsYou);
     if (!root) {
       if (!shown.length) return;
-      document.head.append(el('style', { id: 'asq-css' }, CSS));
       headText = el('b', {});
       list = el('div', { class: 'asq-list' });
       root = el('div', { id: 'asq', class: ui.min ? 'asq-min' : '' },
-        el('div', { class: 'asq-head', title: 'Send Queue: posts AniList asked to wait for. Click to fold.',
-          onclick: () => { ui.min = !ui.min; store.set(UKEY, ui); root.classList.toggle('asq-min', ui.min); } },
-          headText,
-          el('button', { class: 'asq-btn', type: 'button', title: 'Ask AniList again right now', onclick: e => { e.stopPropagation(); tryNow(); } }, 'Try now')),
+        el('div', { class: 'asq-head', title: 'Send Queue: posts that were not sent. Click to fold.',
+          onclick: () => { ui.min = !ui.min; store.set(UKEY, ui); root.classList.toggle('asq-min', ui.min); } }, headText),
         list);
       document.body.append(root);
     }
     root.hidden = !shown.length;
     list.replaceChildren(...shown.map(row));
-    root.querySelector('.asq-head .asq-btn').hidden = !shown.some(j => j.state === 'waiting') || leftOf() <= 0;
-    headText.textContent = headLine();
-    try { ghosts(); } catch (e) {}
+    headText.textContent = '⚡ ' + shown.length + ' not sent';
   }
 
-  // the countdown: once a second, only while something is on screen
+  // the countdown: once a second, only while something waits
   setInterval(() => {
-    if (!root || root.hidden) return;
-    headText.textContent = headLine();
-    for (const job of jobs) for (const n of document.querySelectorAll('[data-asq="' + job.id + '"]')) n.textContent = statusOf(job);
+    if (!jobs.length || !document.body) return;
+    for (const job of jobs) if (job.ghost) for (const n of job.ghost.querySelectorAll('[data-asq]')) n.textContent = statusOf(job);
     try { ghosts(); } catch (e) {}
   }, 1000);
 
