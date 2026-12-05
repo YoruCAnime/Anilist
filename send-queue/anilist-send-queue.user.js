@@ -2,7 +2,7 @@
 // @name         AniList Send Queue
 // @namespace    exos.anilist.sendqueue
 // @author       YoruC
-// @version      1.0.2
+// @version      1.0.3
 // @description  When AniList says "slow down" (Too Many Requests), your reply / status / message / forum comment is not lost: it waits in a small queue, you see it with a countdown, and it is posted by itself the moment AniList allows it.
 // @homepageURL  https://github.com/YoruCAnime/Anilist/tree/main/send-queue
 // @updateURL    https://raw.githubusercontent.com/YoruCAnime/Anilist/refs/heads/main/send-queue/anilist-send-queue.user.js
@@ -13,10 +13,12 @@
 // @run-at       document-start
 // ==/UserScript==
 
-// How it works: AniList's own page (and the other AniList plugins) post with fetch('/graphql'). This script sits in
-// front of that. A post that AniList refuses with 429 "Too Many Requests" is kept, and sent again when the wait
-// AniList asked for is over. The page gets AniList's real answer in the end, so the reply appears like normal.
-// Nothing is sent anywhere but anilist.co.
+// How it works: AniList's own page sends every request from a small helper ("web worker") that it starts for that one
+// request. This script watches those helpers. When AniList refuses a post with 429 "Too Many Requests", the page is
+// not told: the post is kept and handed to the same helper again when the wait is over, so the page gets AniList's
+// real answer in the end and shows the reply like normal.
+// It does not touch window.fetch, and it does not touch what other scripts send (DMs, Chat View, the App, ...):
+// those have their own waiting and retrying. Nothing is sent anywhere but anilist.co.
 
 (function () {
   'use strict';
@@ -36,10 +38,6 @@
     SaveMessageActivity: { name: 'Message', link: (v, d) => d && d.id ? '/activity/' + d.id : '' },
     SaveThreadComment: { name: 'Forum comment', link: (v, d) => v.threadId ? '/forum/thread/' + v.threadId + (d && d.id ? '/comment/' + d.id : '') : '' },
   };
-  // 1.0.2: only posts written in AniList's own comment boxes are looked after (they carry AniList's own request
-  // wording). Posts sent by other scripts (DMs, Chat View, the App, ...) pass through untouched, exactly as before:
-  // those scripts have their own waiting and retrying, and two of us doing it could post something twice.
-  const SITE_RE = /\$(asMod|isLocked|parentCommentId)\b/;
   const KIND_RE = new RegExp('\\b(' + Object.keys(KIND).join('|') + ')\\s*\\(');
 
   // ---- small helpers ----------------------------------------------------------
@@ -49,7 +47,6 @@
   };
   const KEY = 'asq:jobs', PKEY = 'asq:pause', UKEY = 'asq:ui';
   const TAB = Math.random().toString(36).slice(2, 10);
-  const origFetch = window.fetch;
 
   function el(tag, attrs, ...kids) {
     const n = document.createElement(tag);
@@ -98,27 +95,34 @@
     pauseUntil = Math.max(pauseUntil, now + secs * 1000);
     store.set(PKEY, pauseUntil); // the other AniList tabs wait too
   }
-
-  function isGql(input) {
+  const gqlHeaders = extra => {
+    const h = Object.assign({ 'content-type': 'application/json', accept: 'application/json' }, extra || {});
+    const tk = token();
+    if (tk) h['x-csrf-token'] = tk;
+    return h;
+  };
+  // The page is not told how long AniList wants us to wait, so ask once: one tiny request per slow down, nothing else.
+  async function learnWait() {
     try {
-      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input && input.url;
-      const u = new URL(url, location.href);
-      return u.origin === location.origin && u.pathname === '/graphql';
-    } catch (e) { return false; }
+      const r = await fetch('/graphql', { method: 'POST', credentials: 'same-origin', headers: gqlHeaders(), body: '{"query":"{Viewer{id}}"}' });
+      if (r.status === 429) setPause(r);
+      else pauseUntil = Math.max(pauseUntil, Date.now() + 3000); // already allowed again: go in a moment
+    } catch (e) { pauseUntil = Math.max(pauseUntil, Date.now() + 15000); }
   }
 
-  // A post we look after? Returns what is needed to send it again, or null.
-  function parse(input, init) {
-    if (!init || typeof init.body !== 'string' || !KIND_RE.test(init.body) || !SITE_RE.test(init.body)) return null; // one quick look, nothing else
-    if (String(init.method || '').toUpperCase() !== 'POST' || !isGql(input)) return null;
-    const j = JSON.parse(init.body);
-    const m = typeof j.query === 'string' && /\bmutation\b/.test(j.query) && j.query.match(KIND_RE);
-    if (!m || !j.variables || typeof (j.variables.text != null ? j.variables.text : j.variables.comment) !== 'string') return null;
+  // A post we look after? msg = what the page hands its helper: { type:'RPC', id, method:'fetch', params:[url, query, variables, headers, options] }
+  function parseCall(msg) {
+    if (!msg || msg.type !== 'RPC' || msg.method !== 'fetch' || !Array.isArray(msg.params)) return null;
+    const query = msg.params[1], vars = msg.params[2];
+    if (typeof query !== 'string' || !/\bmutation\b/.test(query) || !vars || typeof vars !== 'object') return null;
+    const m = query.match(KIND_RE);
+    if (!m || typeof (vars.text != null ? vars.text : vars.comment) !== 'string') return null;
     const headers = {};
-    new Headers(init.headers || {}).forEach((v, k) => { headers[k] = v; });
-    return { kind: m[1], body: init.body, headers };
+    const h = msg.params[3];
+    if (h && typeof h === 'object') for (const k in h) if (typeof h[k] === 'string') headers[k.toLowerCase()] = h[k];
+    return { kind: m[1], query, vars, headers, same: query + '\n' + JSON.stringify(vars) };
   }
-  const varsOf = job => { try { return JSON.parse(job.body).variables || {}; } catch (e) { return {}; } };
+  const varsOf = job => job.vars || {};
   const textOf = v => String(v.text != null ? v.text : v.message != null ? v.message : v.comment != null ? v.comment : '');
   const nameOf = job => KIND[job.kind].name + (varsOf(job).id ? ' edit' : '');
 
@@ -130,30 +134,64 @@
     return from && from.closest ? from.closest('.activity-edit') : null;
   }
 
-  function hookedFetch(input, init) {
-    let info = null;
-    try { info = parse(input, init); } catch (e) {}
-    if (!info) {
-      const p = origFetch.apply(this, arguments);
-      if (isGql(input)) p.then(r => { if (r.status === 429) { setPause(r); kick(); } }, () => {});
-      return p;
-    }
-    // Publish pressed twice on the same text while it waits: one post, both get the answer
-    let job = jobs.find(j => j.live && j.body === info.body && (j.state === 'new' || j.state === 'waiting' || j.state === 'sending'));
-    if (!job) {
-      job = { id: TAB + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), kind: info.kind, body: info.body, headers: info.headers,
-              state: 'new', t0: Date.now(), live: true, shown: false, box: null };
+  const TOO_MANY = id => ({ type: 'RPC', id, error: { message: { response: { errors: [{ message: 'Too Many Requests.', status: 429 }], data: null, status: 429 } } } });
+
+  // One helper of the page = one request. w.send() hands the post to it (again), w.emit() tells the page an answer.
+  function watch(worker) {
+    const post = worker.postMessage.bind(worker), add = worker.addEventListener.bind(worker), remove = worker.removeEventListener.bind(worker);
+    const fns = [], wrapped = new Map();
+    let job = null, rpcId = null;
+    const emit = data => { for (const fn of fns.slice()) { try { fn.call(worker, { data, type: 'message', target: worker, currentTarget: worker }); } catch (e) { setTimeout(() => { throw e; }); } } };
+    worker.postMessage = function (msg) {
+      let info = null;
+      try { info = job ? null : parseCall(msg); } catch (e) {}
+      if (!info) return post.apply(null, arguments);
+      // Publish pressed twice on the same text while it waits: one post, both get the answer
+      const twin = jobs.find(j => j.live && j.same === info.same && (j.state === 'new' || j.state === 'waiting' || j.state === 'sending'));
+      if (twin) { twin.w.followers.push({ emit, id: msg.id }); return; }
+      rpcId = msg.id;
+      job = Object.assign(info, { id: TAB + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), state: 'new', t0: Date.now(), live: true, shown: false, box: null,
+                                  w: { send: () => post(msg), emit, id: msg.id, followers: [] } });
       try { job.box = originBox(); } catch (e) {}
-      job.promise = new Promise((res, rej) => { job.res = res; job.rej = rej; });
       if (Date.now() < pauseUntil) { job.state = 'waiting'; job.shown = true; }
       jobs.push(job);
       save(); render(); pump();
-    }
-    return job.promise.then(o => new Response([101, 204, 205, 304].includes(o.status) ? null : o.text,
-      { status: o.status, statusText: o.statusText, headers: o.headers }));
+    };
+    worker.addEventListener = function (type, fn, o) {
+      if (type !== 'message' || typeof fn !== 'function') return add(type, fn, o);
+      if (wrapped.has(fn)) return;
+      const wf = function (e) {
+        const d = e && e.data;
+        if (job && job.waiter && d && d.type === 'RPC' && d.id === rpcId) {
+          const done = job.waiter; job.waiter = null;
+          const r = d.error && d.error.message && d.error.message.response;
+          if (r && r.status === 429) { done({ slow: true }); return; } // the page is not told: we try again later
+          done({ data: d });
+        }
+        return fn.apply(this, arguments);
+      };
+      fns.push(fn); wrapped.set(fn, wf);
+      return add(type, wf, o);
+    };
+    worker.removeEventListener = function (type, fn, o) {
+      const wf = type === 'message' && wrapped.get(fn);
+      if (!wf) return remove(type, fn, o);
+      wrapped.delete(fn); fns.splice(fns.indexOf(fn), 1);
+      return remove(type, wf, o);
+    };
   }
-  hookedFetch.toString = () => origFetch.toString();
-  window.fetch = hookedFetch;
+  const OrigWorker = window.Worker;
+  if (typeof OrigWorker === 'function') {
+    const W = function Worker(url, opts) {
+      const w = arguments.length > 1 ? new OrigWorker(url, opts) : new OrigWorker(url);
+      try { if (/\.worker\.js(?:[?#]|$)/.test(String(url))) watch(w); } catch (e) {}
+      return w;
+    };
+    W.prototype = OrigWorker.prototype;
+    try { Object.setPrototypeOf(W, OrigWorker); } catch (e) {}
+    W.toString = () => OrigWorker.toString();
+    window.Worker = W;
+  }
 
   function drop(job) {
     jobs = jobs.filter(j => j !== job);
@@ -182,44 +220,48 @@
     } finally { busy = false; render(); }
   }
 
+  function slowed(job) {
+    if (Date.now() - job.t0 > GIVE_UP_MS && !job.forced) { job.state = 'failed'; job.err = 'AniList kept saying slow down.'; job.shown = true; }
+    else { job.state = 'waiting'; job.shown = true; }
+    job.forced = false;
+    save(); render();
+  }
   async function attempt(job) {
     job.state = 'sending'; job.err = '';
     save(); render();
+    if (job.live) {
+      // through the page's own helper, so the page shows the reply itself
+      const res = await new Promise(r => {
+        const t = setTimeout(() => { if (job.waiter) { job.waiter = null; r({ lost: true }); } }, 60000);
+        job.waiter = x => { clearTimeout(t); r(x); };
+        try { job.w.send(); } catch (e) { clearTimeout(t); job.waiter = null; r({ lost: true }); }
+      });
+      if (leaving) return;
+      if (res.slow) { await learnWait(); slowed(job); return; }
+      if (res.data) for (const f of job.w.followers) f.emit(Object.assign({}, res.data, { id: f.id }));
+      job.live = false;
+      drop(job); // answered (posted, or AniList's own error which the page shows), or the helper is gone
+      return;
+    }
+    // left over from a closed page: sent directly
     let r, text;
     try {
-      const headers = Object.assign({ 'content-type': 'application/json', accept: 'application/json' }, job.headers);
-      const tk = token();
-      if (tk) headers['x-csrf-token'] = tk;
-      r = await origFetch.call(window, '/graphql', { method: 'POST', credentials: 'same-origin', headers, body: job.body });
+      r = await fetch('/graphql', { method: 'POST', credentials: 'same-origin', headers: gqlHeaders(job.headers), body: JSON.stringify({ query: job.query, variables: job.vars }) });
       text = await r.text();
     } catch (e) {
       if (leaving) return; // the page is closing: it stays "sending", and the next page asks before sending it again
-      if (job.live && !job.shown) { drop(job); job.rej(e); return; } // exactly what happens without this plugin
       job.state = 'failed'; job.err = 'No connection. Your text is safe here.';
       save(); render();
       return;
     }
-    if (r.status === 429) {
-      setPause(r);
-      if (Date.now() - job.t0 > GIVE_UP_MS && !job.forced) { job.state = 'failed'; job.err = 'AniList kept saying slow down.'; }
-      else { job.state = 'waiting'; job.shown = true; }
-      job.forced = false;
-      save(); render();
-      return;
-    }
-    let err = '', data = null;
+    if (r.status === 429) { setPause(r); slowed(job); return; }
+    let err = '';
     try {
       const j = JSON.parse(text);
-      data = j.data && j.data[job.kind];
-      if (!data) err = (j.errors && j.errors[0] && j.errors[0].message) || 'AniList error ' + r.status;
+      if (!(j.data && j.data[job.kind])) err = (j.errors && j.errors[0] && j.errors[0].message) || 'AniList error ' + r.status;
     } catch (e) { err = 'AniList error ' + r.status; }
-    if (job.live) {
-      job.live = false;
-      job.res({ status: r.status, statusText: r.statusText, headers: r.headers, text }); // the page shows the reply (or its own error)
-      if (err || !job.shown) { drop(job); return; }
-    }
     if (err) { job.state = 'failed'; job.err = 'AniList said: ' + short(err, 120); save(); render(); return; }
-    drop(job); // posted (a post left over from a closed page: it is on AniList now)
+    drop(job); // posted: it is on AniList now
   }
 
   // ---- buttons --------------------------------------------------------------------
@@ -229,8 +271,7 @@
     job.live = false;
     drop(job);
     // the page hears what it would have heard without this plugin, and keeps your text in the box
-    if (live) job.res({ status: 429, statusText: 'Too Many Requests', headers: { 'content-type': 'application/json' },
-                        text: JSON.stringify({ data: null, errors: [{ message: 'Not sent (cancelled in Send Queue).', status: 429 }] }) });
+    if (live) { job.w.emit(TOO_MANY(job.w.id)); for (const f of job.w.followers) f.emit(TOO_MANY(f.id)); }
     kick();
   }
   function again(job) { job.state = 'waiting'; job.err = ''; job.forced = true; job.t0 = Date.now(); forceOnce = true; save(); render(); kick(); }
@@ -253,7 +294,7 @@
   function save(beat) {
     const mine = jobs.filter(j => KEEP.includes(j.state)).map(j => {
       const h = Object.assign({}, j.headers); delete h['x-csrf-token'];
-      return { id: j.id, kind: j.kind, body: j.body, headers: h, state: j.state, t0: j.t0, err: j.err || '', why: j.why || '', tab: TAB, beat: beat === 0 || leaving ? 0 : Date.now() };
+      return { id: j.id, kind: j.kind, query: j.query, vars: j.vars, headers: h, state: j.state, t0: j.t0, err: j.err || '', why: j.why || '', tab: TAB, beat: beat === 0 || leaving ? 0 : Date.now() };
     });
     const others = store.get(KEY, []).filter(x => x && x.tab !== TAB && !mine.some(m => m.id === x.id));
     store.set(KEY, others.concat(mine));
@@ -262,8 +303,8 @@
     const all = store.get(KEY, []), now = Date.now();
     let got = false;
     for (const x of all) {
-      if (!x || x.tab === TAB || now - (x.beat || 0) < STALE_MS || !KIND[x.kind] || jobs.some(j => j.id === x.id)) continue;
-      const job = { id: x.id, kind: x.kind, body: x.body, headers: x.headers || {}, state: x.state, t0: x.t0 || now, err: x.err || '', why: x.why || '',
+      if (!x || x.tab === TAB || now - (x.beat || 0) < STALE_MS || !KIND[x.kind] || typeof x.query !== 'string' || jobs.some(j => j.id === x.id)) continue;
+      const job = { id: x.id, kind: x.kind, query: x.query, vars: x.vars || {}, headers: x.headers || {}, state: x.state, t0: x.t0 || now, err: x.err || '', why: x.why || '',
                     live: false, shown: true, box: null };
       if (x.state === 'sending') { job.state = 'ask'; job.why = 'The page closed while this was being sent. Check if it is there before sending it again.'; }
       else if ((x.state === 'waiting' || x.state === 'new') && now - job.t0 > OLD_MS) { job.state = 'ask'; job.why = 'Left over from ' + new Date(job.t0).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) + '. Still send it?'; }
