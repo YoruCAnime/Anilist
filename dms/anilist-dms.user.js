@@ -2,7 +2,7 @@
 // @name         AniList DMs
 // @namespace    exos.anilist.dms
 // @author       YoruC
-// @version      1.7.6
+// @version      1.7.7
 // @description  Your private AniList message conversations as DMs: a chat button bottom right, newest messages, a red number for new ones, live preview, emojis, likes, reply / edit / delete. Add conversations with +.
 // @homepageURL  https://github.com/YoruCAnime/Anilist/tree/main/dms
 // @updateURL    https://raw.githubusercontent.com/YoruCAnime/Anilist/refs/heads/main/dms/anilist-dms.user.js
@@ -27,7 +27,7 @@
   const CACHE_KEEP = 40;       // messages remembered per conversation for instant opening
   const GROUP_GAP = 600;       // seconds: back-to-back messages by the same person closer than this share one name / picture
 
-  const VERSION = '1.7.6'; // the same as @version above
+  const VERSION = '1.7.7'; // the same as @version above
   // YoruC's conversations: on the first start they are added for whoever is IN them (the two people of each),
   // nobody else (AniList doesn't show private messages to others, and the script checks you are one of the two).
   const DEFAULT_THREADS = [1191588367, 1186054861];
@@ -266,6 +266,7 @@
     box.textContent = '';
     const vm = md != null ? mdMount(md) : null;
     const node = vm ? vm.$el : cleanHtml(html);
+    xFixVideos(node);                            // 1.7.7: webm(x.com ...) -> the post's video file
     // In the chat a video is a quiet looping preview that only plays while you can see it (not scrolled away,
     // not minimized), so a long chat never keeps several videos running (a click opens it big with controls).
     node.querySelectorAll('video').forEach(v => {
@@ -1869,8 +1870,10 @@
     bodyEl.append(t.box);
 
     let draftTimer = 0;
+    let xTimer = 0;
     ta.addEventListener('input', () => {
       grow(t); showPreview(t);
+      clearTimeout(xTimer); xTimer = setTimeout(() => xFixBox(t), 400);   // 1.7.7: webm(x.com link) -> the video file
       clearTimeout(draftTimer);
       draftTimer = setTimeout(() => { if (ta.value.trim()) store.set('adm:draft:' + t.id, ta.value); else store.del('adm:draft:' + t.id); }, 400);
     });
@@ -2129,6 +2132,70 @@
     t.pvTimer = setTimeout(() => { if (T === t) drawPreview(t.preview, t.ta.value, ui.preview); }, 250);
   }
 
+  // ---- 1.7.7: X / Twitter videos. AniList can only play a video FILE, so a post link (x.com/<name>/status/<id>) is
+  // swapped for that post's own video file on video.twimg.com (found through api.fxtwitter.com), which then plays for
+  // everyone on AniList, plugin or not. ----
+  const X_SRC = String.raw`https?:\/\/(?:(?:www|mobile)\.)?(?:x|twitter|fxtwitter|vxtwitter|fixupx|fixvx)\.com\/\w+\/status(?:es)?\/(\d+)(?:\/(?:video|photo)\/(\d))?[^\s)<>"]*`;
+  const X_ONE = new RegExp('^' + X_SRC + '$', 'i');
+  const X_IN_CODE = new RegExp(String.raw`\b(webm|img\d*%?)\(\s*(` + X_SRC + String.raw`)\s*\)`, 'gi');
+  const xAsk = {};
+  function xVideo(link) {
+    const m = X_ONE.exec(String(link).trim()); if (!m) return Promise.resolve('');
+    const key = m[1] + ':' + (m[2] || 1);
+    const saved = store.get('adm:xvid', {});
+    if (saved[key]) return Promise.resolve(saved[key]);
+    if (!xAsk[key]) xAsk[key] = fetch('https://api.fxtwitter.com/status/' + m[1]).then(r => r.ok ? r.json() : null).then(j => {
+      const all = (j && j.tweet && j.tweet.media && j.tweet.media.all) || [];
+      const isVid = x => x && (x.type === 'video' || x.type === 'gif');
+      const v = isVid(all[+m[2] - 1]) ? all[+m[2] - 1] : all.find(isVid);
+      if (!v) return '';
+      const h = f => { const d = /\/(\d+)x(\d+)\//.exec(f.url || ''); return d ? +d[2] : 0; };
+      const mp4 = (v.formats || []).filter(f => f.container === 'mp4' && f.url);
+      // the best file up to 720 lines high: sharp, and not a 10 MB/s file for a chat
+      const pick = mp4.filter(f => h(f) && h(f) <= 720).sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0))[0] || mp4.sort((a, b) => (a.bitrate || 0) - (b.bitrate || 0))[0];
+      const url = (pick && pick.url) || v.url || '';
+      if (url) { const c = store.get('adm:xvid', {}); const ks = Object.keys(c); if (ks.length > 150) ks.slice(0, 50).forEach(k => delete c[k]); c[key] = url; store.set('adm:xvid', c); }
+      return url;
+    }).catch(() => '').then(u => { if (!u) delete xAsk[key]; return u; });
+    return xAsk[key];
+  }
+  // every webm( / img( x.com link ) in a text -> webm(video file); bad = the links that have no video
+  async function xFixText(text) {
+    const found = [...String(text).matchAll(X_IN_CODE)];
+    if (!found.length) return { text, bad: [] };
+    const urls = await Promise.all(found.map(f => xVideo(f[2])));
+    const bad = [];
+    let i = 0;
+    const out = String(text).replace(X_IN_CODE, (all, code, link) => { const u = urls[i++]; if (!u) { bad.push(link); return all; } return 'webm(' + u + ')'; });
+    return { text: out, bad };
+  }
+  // while you type: swap them in the box itself (so the preview shows the real video and you see what is sent)
+  async function xFixBox(t) {
+    const ta = t.ta;
+    if (!ta || !X_IN_CODE.test(ta.value)) return;
+    X_IN_CODE.lastIndex = 0;
+    t.hint.textContent = 'Getting the video from X…'; t.hint.classList.remove('adm-bad');
+    const { bad } = await xFixText(ta.value);   // fetches (and remembers) them
+    let changed = false;
+    for (const f of [...ta.value.matchAll(X_IN_CODE)].reverse()) {
+      const u = await xVideo(f[2]); if (!u) continue;
+      const s0 = ta.selectionStart, e0 = ta.selectionEnd, end = f.index + f[0].length, nw = 'webm(' + u + ')', d = nw.length - f[0].length;
+      ta.setRangeText(nw, f.index, end, 'preserve'); changed = true;
+      const mv = p => p >= end ? p + d : Math.min(p, f.index + nw.length);   // the cursor stays where it was (never a selection)
+      ta.setSelectionRange(mv(s0), mv(e0));
+    }
+    if (changed) { ta.dispatchEvent(new Event('input', { bubbles: true })); flash(t, 'Added the X video - it plays for everyone on AniList'); }
+    if (bad.length) { t.hint.textContent = 'That X post has no video I can find (or X is not answering)'; t.hint.classList.add('adm-bad'); }
+  }
+  // a message (old, or from someone else) that holds webm(x.com ...) shows a broken player: give it the real file
+  function xFixVideos(node) {
+    node.querySelectorAll('video, video source').forEach(v => {
+      const src = v.getAttribute('src') || '';
+      if (!X_ONE.test(src)) return;
+      xVideo(src).then(u => { if (!u) return; v.setAttribute('src', u); const vid = v.closest('video'); if (vid) try { vid.load(); } catch (e) {} });
+    });
+  }
+
   function smartPaste(t, e) {
     if (!ui.smartPaste) return;
     const txt = (e.clipboardData && e.clipboardData.getData('text/plain') || '').trim();
@@ -2136,6 +2203,13 @@
     const before = t.ta.value.slice(0, t.ta.selectionStart);
     if (/[(\[]\s*$/.test(before)) return; // already inside img( ... ) or [text]( ... )
     let code = null;
+    if (X_ONE.test(txt)) {                       // 1.7.7: an X / Twitter post -> its video
+      e.preventDefault();
+      const sep0 = before && !/\s$/.test(before) ? '\n' : '';
+      wrap(t, sep0 + 'webm(', ')', txt);
+      xFixBox(t);
+      return;
+    }
     if (/^https?:\/\/(www\.|m\.)?(youtube\.com\/(watch|shorts|live)|youtu\.be\/)/i.test(txt)) code = 'youtube';
     else if (/\.(mp4|webm)(\?\S*)?$/i.test(txt) || /\/\/(media\d*\.giphy\.com|i\.imgur\.com)\/\S+\.gifv$/i.test(txt)) code = 'webm';
     else if (/\.(gif|png|jpe?g|webp|avif)(\?\S*)?$/i.test(txt) || /^https?:\/\/(media\d*\.tenor\.com|c\.tenor\.com|media\.giphy\.com|i\.giphy\.com|s4\.anilist\.co)\//i.test(txt)) code = 'img';
@@ -2455,8 +2529,16 @@
 
   async function sendMsg(t) {
     const ta = t.ta;
-    const raw = ta.value;
+    let raw = ta.value;
     if (!raw.trim() || t.sending) return;
+    if (X_IN_CODE.test(raw)) {                   // 1.7.7: an X link inside webm( ): send the real video file
+      X_IN_CODE.lastIndex = 0;
+      t.sending = true;
+      const fx = await xFixText(raw).finally(() => { t.sending = false; });
+      if (ta.value === raw && fx.text !== raw) { ta.value = fx.text; grow(t); showPreview(t); }
+      raw = fx.text;
+      if (fx.bad.length) { t.hint.textContent = 'That X post has no video I can find - take the webm( ) away to send it as a link'; t.hint.classList.add('adm-bad'); return; }
+    }
     if (!token()) { t.hint.textContent = 'Log in to AniList first'; t.hint.classList.add('adm-bad'); return; }
     t.sending = true; t.sendBtn.disabled = true; t.sendBtn.textContent = 'Sending…';
     t.emoji.hidden = true;
