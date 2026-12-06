@@ -1,1 +1,1 @@
-{"version": "1.8.1", "notes": "Ticking an auto-add switch also brings in the last 24 hours and looks at once"}
+{"version": "1.8.2", "notes": "Big fix: one deleted chat in your list stopped ALL chats updating; auto-add now finds new public / private messages reliably"}

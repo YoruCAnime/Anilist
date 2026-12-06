@@ -2,7 +2,7 @@
 // @name         AniList DMs
 // @namespace    exos.anilist.dms
 // @author       YoruC
-// @version      1.8.1
+// @version      1.8.2
 // @description  Your private AniList message conversations as DMs: a chat button bottom right, newest messages, a red number for new ones, live preview, emojis, likes, reply / edit / delete. Add conversations with +.
 // @homepageURL  https://github.com/YoruCAnime/Anilist/tree/main/dms
 // @updateURL    https://raw.githubusercontent.com/YoruCAnime/Anilist/refs/heads/main/dms/anilist-dms.user.js
@@ -28,7 +28,7 @@
   const CACHE_KEEP = 40;       // messages remembered per conversation for instant opening
   const GROUP_GAP = 600;       // seconds: back-to-back messages by the same person closer than this share one name / picture
 
-  const VERSION = '1.8.1'; // the same as @version above
+  const VERSION = '1.8.2'; // the same as @version above
   // YoruC's conversations: on the first start they are added for whoever is IN them (the two people of each),
   // nobody else (AniList doesn't show private messages to others, and the script checks you are one of the two).
   const DEFAULT_THREADS = [1191588367, 1186054861];
@@ -187,6 +187,24 @@
     ... on TextActivity{id replyCount isLocked createdAt likeCount isLiked md:text html:text(asHtml:true) user{${U}} likes{${U}}}`;
   const ACT_COUNT = '... on MessageActivity{id replyCount} ... on TextActivity{id replyCount} ... on ListActivity{id replyCount}';
   const Q_ME = 'query{Viewer{id}}';
+  // 1.8.2: several posts in ONE request (alias = prefix + index). AniList answers the WHOLE request with "Not Found" (every
+  // post null) when just one of them was deleted - which stopped every chat updating while a deleted chat was in the list,
+  // and stopped auto-add. So such a request is split in halves until the deleted ones are found; they come back as null.
+  async function actsQ(ids, frag, prefix) {
+    const out = {};
+    if (!ids.length) return out;
+    try {
+      const d = await gql('query{' + ids.map((id, k) => `${prefix}${k}:Activity(id:${id}){${frag}}`).join(' ') + '}');
+      ids.forEach((id, k) => { out[prefix + k] = d[prefix + k] || null; });
+    } catch (e) {
+      if (!/not found/i.test(e.message)) throw e;
+      if (ids.length === 1) { out[prefix + '0'] = null; return out; }
+      const h = Math.ceil(ids.length / 2);
+      const [x, y] = [await actsQ(ids.slice(0, h), frag, prefix), await actsQ(ids.slice(h), frag, prefix)];
+      ids.forEach((id, k) => { out[prefix + k] = k < h ? x[prefix + k] : y[prefix + (k - h)]; });
+    }
+    return out;
+  }
   const Q_SEND = `mutation($a:Int,$t:String){SaveActivityReply(activityId:$a,text:$t){${F}}}`;
   const Q_NOTE = 'mutation($r:Int,$t:String){SaveMessageActivity(recipientId:$r,message:$t,private:true){id}}'; // 1.8.0: a public chat's live key
   const NOTE_RE = /dmsfor:(\d+)/;
@@ -902,7 +920,7 @@
   async function addDefaults() {
     if (store.get('adm:defaults', false) || !me) return;
     try {
-      const d = await gql('query{' + DEFAULT_THREADS.map((id, k) => `d${k}:Activity(id:${id}){${ACT}}`).join(' ') + '}');
+      const d = await actsQ(DEFAULT_THREADS, ACT, 'd');
       threads = store.get('adm:threads', threads);
       DEFAULT_THREADS.forEach((id, k) => {
         const meta = metaOf(d['d' + k]);
@@ -1615,7 +1633,7 @@
           el('label', { style: 'margin-left:14px' }, el('input', { type: 'checkbox', checked: ui[key], onchange: e => {
             ui[key] = e.target.checked; saveUi();
             // 1.8.1: ticking a switch also picks up the last 24 hours (a message that came just before you ticked it), and looks at once
-            const s = store.get('adm:autoSince', {}); if (ui[key]) { s[key] = Math.floor(Date.now() / 1000) - 86400; store.set('adm:autoSince', s); autoAdd(true); }
+            const s = store.get('adm:autoSince', {}); if (ui[key]) { s[key] = Math.floor(Date.now() / 1000) - 86400; store.set('adm:autoSince', s); store.del('adm:autoSkip'); autoAdd(true); }
           } }), label)),
         el('label', {}, el('input', { type: 'checkbox', checked: ui.hideNotif, onchange: e => { ui.hideNotif = e.target.checked; saveUi(); hideNotifs(); } }),
           "Leave chats with more than 4 messages out of AniList's own notifications (they stay in your chats)"),
@@ -1720,9 +1738,10 @@
   // minute for all tabs together; reading AniList's notifications here never marks them read. ----
   const AUTO_OF = { dm: 'autoDm', mention: 'autoMention', msg: 'autoMsg' };
   const Q_AUTO = `query($me:Int){n:Page(perPage:25){notifications(type_in:[ACTIVITY_MESSAGE,ACTIVITY_REPLY,ACTIVITY_REPLY_SUBSCRIBED,ACTIVITY_MENTION],resetNotificationCount:false){
-      ... on ActivityMessageNotification{type activityId createdAt} ... on ActivityReplyNotification{type activityId createdAt}
-      ... on ActivityReplySubscribedNotification{type activityId createdAt} ... on ActivityMentionNotification{type activityId createdAt}}}
-    s:Page(perPage:10){activities(messengerId:$me,type:MESSAGE,sort:ID_DESC){... on MessageActivity{id isPrivate createdAt}}}}`;
+      ... on ActivityMessageNotification{type activityId createdAt} ... on ActivityReplyNotification{type activityId createdAt activity{__typename}}
+      ... on ActivityReplySubscribedNotification{type activityId createdAt activity{__typename}} ... on ActivityMentionNotification{type activityId createdAt activity{__typename}}}}
+    s:Page(perPage:10){activities(messengerId:$me,type:MESSAGE,sort:ID_DESC){... on MessageActivity{id isPrivate createdAt}}}
+    r:Page(perPage:10){activities(userId:$me,type:MESSAGE,sort:ID_DESC){... on MessageActivity{id isPrivate createdAt}}}}`; // 1.8.2: your profile itself
   function autoSince(key) {
     const s = store.get('adm:autoSince', {});
     if (!s[key]) { s[key] = Math.floor(Date.now() / 1000); store.set('adm:autoSince', s); }
@@ -1742,26 +1761,39 @@
       const d = await gql(Q_AUTO, { me });
       const cand = new Map();
       const put = (id, t, mention) => { if (!id) return; const c = cand.get(id) || { t: 0, mention: false }; c.t = Math.max(c.t, t || 0); c.mention = c.mention || mention; cand.set(id, c); };
-      for (const n of (d.n && d.n.notifications) || []) if (n && n.activityId) put(n.activityId, n.createdAt, n.type === 'ACTIVITY_MENTION');
+      // 1.8.2: replies / mentions on list updates ("watched episode 3") can never be chats: left out before they are looked at
+      for (const n of (d.n && d.n.notifications) || []) if (n && n.activityId && !(n.activity && n.activity.__typename === 'ListActivity')) put(n.activityId, n.createdAt, n.type === 'ACTIVITY_MENTION');
       for (const a of (d.s && d.s.activities) || []) if (a && a.id && (a.isPrivate || ui.autoMsg)) put(a.id, a.createdAt, false); // you wrote to someone (1.8.0: public ones too)
+      // 1.8.2: messages on your own profile, read directly - AniList's notifications for them can be switched off in its settings
+      for (const a of (d.r && d.r.activities) || []) if (a && a.id) put(a.id, a.createdAt, false);
       const removed = store.get('adm:removed', {}), first = Math.min(...on.map(autoSince));
+      // 1.8.2: what was looked at and not added is remembered (with the time it was seen), so it never takes a place again
+      // (before, the same 10 list updates came first every minute and the rest was never reached); a newer message in it,
+      // or ticking a switch, has it looked at again
+      const skip = store.get('adm:autoSkip', {});
+      const skipIt = (id, t) => { skip[id] = t; };
       threads = store.get('adm:threads', threads);
-      const ids = [...cand.keys()].filter(id => !threads.includes(id) && cand.get(id).t > first && !((removed[id] || 0) >= cand.get(id).t)).slice(0, 10);
+      const ids = [...cand.keys()].filter(id => { const c = cand.get(id); return !threads.includes(id) && c.t > first && !((removed[id] || 0) >= c.t) && !((skip[id] || 0) >= c.t); })
+        .sort((x, y) => cand.get(y).t - cand.get(x).t).slice(0, 25);   // newest first
       if (!ids.length) return;
-      const q = await gql('query{' + ids.map((id, k) => `a${k}:Activity(id:${id}){${ACT}}`).join(' ') + '}');
+      let q;
+      q = await actsQ(ids, ACT, 'a');                  // deleted ones come back as null (and are remembered below)
       const added = [];
       ids.forEach((id, k) => {
         const a = q['a' + k], c = cand.get(id);
-        if (!a || !a.id || !(a.messenger || a.user)) return;   // a list update ("watched episode 3") can't be a chat
-        if (isNote(a.md)) return;                                // 1.8.0: a public chat's live key, not a chat
+        if (!a || !a.id || !(a.messenger || a.user)) return skipIt(id, c.t);   // deleted, or a list update: can't be a chat
+        if (isNote(a.md)) return skipIt(id, c.t);                                // 1.8.0: a public chat's live key, not a chat
         const msg = !!a.messenger, mine = msg && a.recipient && (a.messenger.id === me || a.recipient.id === me);
-        const kind = msg && a.isPrivate && mine ? 'dm' : c.mention ? 'mention' : msg && mine ? 'msg' : null;
-        if (!kind || !ui[AUTO_OF[kind]] || c.t <= autoSince(AUTO_OF[kind])) return;
-        const meta = metaOf(a); if (!meta) return;
+        // every switch it could fall under (1.8.2: a public message to you that also mentions you counts as a message too)
+        const kinds = [msg && mine && a.isPrivate ? 'dm' : null, msg && mine && !a.isPrivate ? 'msg' : null, c.mention ? 'mention' : null].filter(Boolean);
+        if (!kinds.some(k => ui[AUTO_OF[k]] && c.t > autoSince(AUTO_OF[k]))) return skipIt(id, c.t);
+        const meta = metaOf(a); if (!meta) return skipIt(id, c.t);
         info[id] = Object.assign(info[id] || {}, meta);
         threads = [...threads.filter(x => x !== id), id];
         added.push([id, c.t]);
       });
+      const sk = Object.keys(skip); if (sk.length > 400) sk.slice(0, sk.length - 300).forEach(k => delete skip[k]);
+      store.set('adm:autoSkip', skip);
       if (!added.length) return;
       store.set('adm:threads', threads); store.set('adm:info', info);
       for (const [id, t] of added) {
@@ -1910,12 +1942,13 @@
     try {
       if (!me) await askMe();
       const ids = threads.slice();
-      const d = await gql('query{' + ids.map((id, k) => `t${k}:Activity(id:${id}){${ACT_COUNT}}`).join(' ') + '}');
+      const d = await actsQ(ids, ACT_COUNT, 't');   // 1.8.2: one deleted chat no longer stops all the others
       const changed = [], counts = [];
       ids.forEach((id, k) => {
         const a = d['t' + k];
         const i = info[id] = info[id] || {};
         if (!a) { i.error = 'Not found (deleted or private?)'; return; }
+        if (i.error) delete i.error;
         if (!i.from || !i.origin || a.replyCount !== i.count || !(cacheOf(id).msgs || []).length) { changed.push(id); counts.push(a.replyCount || 0); }
       });
       const needMeta = changed.filter(id => !(info[id] || {}).origin || !(info[id] || {}).from);
@@ -2932,7 +2965,7 @@
     const ids = list.filter(x => x.priv && x.n > 0 && !threads.includes(x.id)).slice(0, 12).map(x => x.id);
     try {
       if (ids.length) {
-        const d = await gql('query{' + ids.map((id, k) => `r${k}:Activity(id:${id}){${ACT}}`).join(' ') + '}');
+        const d = await actsQ(ids, ACT, 'r');
         threads = store.get('adm:threads', threads);
         ids.forEach((id, k) => { const meta = metaOf(d['r' + k]); if (meta && !threads.includes(id)) { info[id] = Object.assign(info[id] || {}, meta); threads.push(id); } });
         store.set('adm:threads', threads); store.set('adm:info', info);
