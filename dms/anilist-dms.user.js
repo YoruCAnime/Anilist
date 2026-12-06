@@ -2,7 +2,7 @@
 // @name         AniList DMs
 // @namespace    exos.anilist.dms
 // @author       YoruC
-// @version      1.7.9
+// @version      1.8.0
 // @description  Your private AniList message conversations as DMs: a chat button bottom right, newest messages, a red number for new ones, live preview, emojis, likes, reply / edit / delete. Add conversations with +.
 // @homepageURL  https://github.com/YoruCAnime/Anilist/tree/main/dms
 // @updateURL    https://raw.githubusercontent.com/YoruCAnime/Anilist/refs/heads/main/dms/anilist-dms.user.js
@@ -28,7 +28,7 @@
   const CACHE_KEEP = 40;       // messages remembered per conversation for instant opening
   const GROUP_GAP = 600;       // seconds: back-to-back messages by the same person closer than this share one name / picture
 
-  const VERSION = '1.7.9'; // the same as @version above
+  const VERSION = '1.8.0'; // the same as @version above
   // YoruC's conversations: on the first start they are added for whoever is IN them (the two people of each),
   // nobody else (AniList doesn't show private messages to others, and the script checks you are one of the two).
   const DEFAULT_THREADS = [1191588367, 1186054861];
@@ -188,6 +188,10 @@
   const ACT_COUNT = '... on MessageActivity{id replyCount} ... on TextActivity{id replyCount} ... on ListActivity{id replyCount}';
   const Q_ME = 'query{Viewer{id}}';
   const Q_SEND = `mutation($a:Int,$t:String){SaveActivityReply(activityId:$a,text:$t){${F}}}`;
+  const Q_NOTE = 'mutation($r:Int,$t:String){SaveMessageActivity(recipientId:$r,message:$t,private:true){id}}'; // 1.8.0: a public chat's live key
+  const NOTE_RE = /dmsfor:(\d+)/;
+  const isNote = md => typeof md === 'string' && NOTE_RE.test(md) && LIVE_RE_ANY.test(md);
+  const LIVE_RE_ANY = /dmslive:[A-Za-z0-9_-]{43}/;
   const Q_SAVE = `mutation($id:Int,$a:Int,$t:String){SaveActivityReply(id:$id,activityId:$a,text:$t){${F}}}`;
   const Q_DEL = 'mutation($id:Int){DeleteActivityReply(id:$id){deleted}}';
   const Q_LIKE = `mutation($id:Int,$type:LikeableType){ToggleLikeV2(id:$id,type:$type){
@@ -1221,6 +1225,43 @@
     heard[id] = top; store.set('adm:lheard', heard);
     if (prev !== undefined && soundReady) nya();
   }
+  // ---- 1.8.0: public chats keep their live key in a private message (a "key note") between the two people ----
+  function liveUseNote(id, raw, noteId) {
+    const notes = store.get('adm:notes', []);
+    if (!notes.includes(noteId)) { notes.push(noteId); store.set('adm:notes', notes.slice(-200)); }
+    if (noteId <= store.get('adm:lnid:' + id, 0)) return;   // the newest note wins (both plugins end up on the same one)
+    store.set('adm:lk:' + id, raw);
+    store.set('adm:lnid:' + id, noteId);
+    store.del('adm:liveoff:' + id);
+    const heard = store.get('adm:lheard', {});
+    if (heard[id] === undefined) { heard[id] = Date.now() - 60e3; store.set('adm:lheard', heard); }
+    if (T && T.id === id) { convoHead(); liveStream(T); }
+  }
+  // your own private messages (to you and from you) are looked through for key notes of the public chats in your list
+  let notesBusy = false;
+  async function liveNotes(force) {
+    const pub = threads.filter(id => { const i = info[id] || {}; return i.kind === 'message' && !i.private && !i.locked; });
+    if (notesBusy || !pub.length || !token()) return;
+    if (!force && Date.now() - store.get('adm:lnAt', 0) < 25e3) return;
+    store.set('adm:lnAt', Date.now());
+    notesBusy = true;
+    try {
+      if (!me) await askMe();
+      if (!me) return;
+      const N = `... on MessageActivity{id isPrivate md:message messenger{id} recipient{id}}`;
+      const d = await gql(`query($me:Int){a:Page(perPage:20){activities(userId:$me,type:MESSAGE,sort:ID_DESC){${N}}}
+        b:Page(perPage:20){activities(messengerId:$me,type:MESSAGE,sort:ID_DESC){${N}}}}`, { me });
+      const all = [...((d.a && d.a.activities) || []), ...((d.b && d.b.activities) || [])].filter(a => a && a.isPrivate && isNote(a.md));
+      for (const a of all.sort((x, y) => x.id - y.id)) {
+        const id = +a.md.match(NOTE_RE)[1], i = info[id] || {};
+        if (!pub.includes(id) || !i.from || !i.to) continue;
+        const two = [i.from.id, i.to.id];
+        if (!a.messenger || !a.recipient || !two.includes(a.messenger.id) || !two.includes(a.recipient.id)) continue; // only from the chat's own two people
+        liveUseNote(id, a.md.match(LIVE_RE)[1], a.id);
+      }
+    } catch (e) {} finally { notesBusy = false; }
+  }
+
   // the newest key reply of the chat wins (both plugins end up on the same one)
   function liveFindKey(id, msgs) {
     const k = (msgs || []).filter(isKeyMsg).sort((a, b) => a.id - b.id).pop();
@@ -1364,6 +1405,17 @@
     flash(t, 'Turning on live chat…');
     try {
       const raw = b64e(crypto.getRandomValues(new Uint8Array(32)));
+      const i = info[t.id] || {};
+      if (!i.private) {                               // 1.8.0: a public chat: the key must not be readable by everyone
+        const other = otherOf(i);
+        if (!other || !other.id || other.id === me) throw new Error('nobody to send the key to');
+        const n = await gql(Q_NOTE, { r: other.id, t: '⚡ Live chat key for https://anilist.co/activity/' + t.id
+          + ' (AniList DMs plugin - nothing to read here) `dmslive:' + raw + '` `dmsfor:' + t.id + '`' });
+        if (!n.SaveMessageActivity) throw new Error('AniList did not accept the key message');
+        liveUseNote(t.id, raw, n.SaveMessageActivity.id);
+        flash(t, 'Live chat is on (the key went to ' + other.name + ' as one private message)');
+        return;
+      }
       const d = await gql(Q_SEND, { a: t.id, t: '⚡ Live chat on (AniList DMs plugin) `dmslive:' + raw + '`' });
       if (!d.SaveActivityReply) throw new Error('AniList did not accept it');
       liveFindKey(t.id, [slim(d.SaveActivityReply)]);
@@ -1380,7 +1432,7 @@
     flash(t, liveOn(t.id) ? 'Live chat is on' : 'Sending through AniList again (live messages still arrive)');
   }
   function liveBtn(i) {
-    if (!T || !(i.private && i.kind === 'message') || i.locked) return null;
+    if (!T || i.kind !== 'message' || i.locked || !i.from || !i.to || !(i.private || i.from.id === me || i.to.id === me)) return null; // 1.8.0: public chats too
     const has = !!liveKeyRaw(T.id), on = liveOn(T.id);
     return hb('⚡', !has ? 'Turn on live chat: no waiting between messages; they are copied into this AniList chat when the chat goes quiet (5 min)'
       : on ? 'Live chat is on (copied into this AniList chat when the chat goes quiet). Click to send through AniList instead'
@@ -1559,7 +1611,7 @@
         tick('smartPaste', 'Pasting a GIF, picture, video or YouTube link adds it as a picture / player'),
         el('div', { class: 'adm-note', style: 'margin-top:4px' }, 'Add chats by themselves when:'),
         ...[['autoDm', 'someone sends you a private message, or you send one'], ['autoMention', 'someone mentions you (@' + 'name)'],
-            ['autoMsg', 'someone posts a message on your profile (not private)']].map(([key, label]) =>
+            ['autoMsg', 'a message is posted on your profile, or you post one on someone\'s (not private)']].map(([key, label]) =>
           el('label', { style: 'margin-left:14px' }, el('input', { type: 'checkbox', checked: ui[key], onchange: e => {
             ui[key] = e.target.checked; saveUi();
             const s = store.get('adm:autoSince', {}); if (ui[key]) { s[key] = Math.floor(Date.now() / 1000); store.set('adm:autoSince', s); }
@@ -1689,7 +1741,7 @@
       const cand = new Map();
       const put = (id, t, mention) => { if (!id) return; const c = cand.get(id) || { t: 0, mention: false }; c.t = Math.max(c.t, t || 0); c.mention = c.mention || mention; cand.set(id, c); };
       for (const n of (d.n && d.n.notifications) || []) if (n && n.activityId) put(n.activityId, n.createdAt, n.type === 'ACTIVITY_MENTION');
-      for (const a of (d.s && d.s.activities) || []) if (a && a.id && a.isPrivate) put(a.id, a.createdAt, false); // you wrote to someone
+      for (const a of (d.s && d.s.activities) || []) if (a && a.id && (a.isPrivate || ui.autoMsg)) put(a.id, a.createdAt, false); // you wrote to someone (1.8.0: public ones too)
       const removed = store.get('adm:removed', {}), first = Math.min(...on.map(autoSince));
       threads = store.get('adm:threads', threads);
       const ids = [...cand.keys()].filter(id => !threads.includes(id) && cand.get(id).t > first && !((removed[id] || 0) >= cand.get(id).t)).slice(0, 10);
@@ -1699,6 +1751,7 @@
       ids.forEach((id, k) => {
         const a = q['a' + k], c = cand.get(id);
         if (!a || !a.id || !(a.messenger || a.user)) return;   // a list update ("watched episode 3") can't be a chat
+        if (isNote(a.md)) return;                                // 1.8.0: a public chat's live key, not a chat
         const msg = !!a.messenger, mine = msg && a.recipient && (a.messenger.id === me || a.recipient.id === me);
         const kind = msg && a.isPrivate && mine ? 'dm' : c.mention ? 'mention' : msg && mine ? 'msg' : null;
         if (!kind || !ui[AUTO_OF[kind]] || c.t <= autoSince(AUTO_OF[kind])) return;
@@ -1729,7 +1782,7 @@
     document.querySelectorAll('.notification').forEach(n => {
       const a = n.querySelector('a[href*="/activity/"]');
       const id = a ? +((/\/activity\/(\d+)/.exec(a.getAttribute('href') || '') || [])[1] || 0) : 0;
-      const hide = !!(ui.hideNotif && id && threads.includes(id) && ((info[id] || {}).count || 0) + 1 > 4);
+      const hide = !!(ui.hideNotif && id && ((threads.includes(id) && ((info[id] || {}).count || 0) + 1 > 4) || store.get('adm:notes', []).includes(id)));
       if (hide !== n.classList.contains('adm-nhide')) { n.classList.toggle('adm-nhide', hide); n.style.display = hide ? 'none' : ''; }
     });
   }
@@ -1737,14 +1790,14 @@
     .observe(document.documentElement, { childList: true, subtree: true });
 
   // Your recent message posts (on your profile + the ones you sent), to add with one click.
-  const MSG = `... on MessageActivity{id isPrivate replyCount createdAt messenger{${U}} recipient{${U}}}`;
+  const MSG = `... on MessageActivity{id isPrivate replyCount createdAt md:message messenger{${U}} recipient{${U}}}`;
   let suggest = null; // {at, list} - asked at most once per 2 minutes
   async function loadSuggestions() {
     if (suggest && Date.now() - suggest.at < 120000) return suggest.list;
     if (!me) await askMe();
     const d = await gql(`query($me:Int){a:Page(perPage:25){activities(userId:$me,type:MESSAGE,sort:ID_DESC){${MSG}}}
       b:Page(perPage:25){activities(messengerId:$me,type:MESSAGE,sort:ID_DESC){${MSG}}}}`, { me });
-    const all = [...d.a.activities, ...d.b.activities].filter(a => a && a.messenger && a.recipient && a.messenger.id !== a.recipient.id);
+    const all = [...d.a.activities, ...d.b.activities].filter(a => a && a.messenger && a.recipient && a.messenger.id !== a.recipient.id && !isNote(a.md));
     const byId = new Map(all.map(a => [a.id, a]));
     const list = [...byId.values()].sort((x, y) => y.createdAt - x.createdAt).map(a => {
       const o = person(a.messenger.id === me ? a.recipient : a.messenger);
@@ -2896,7 +2949,8 @@
     if (ui.open) { panel.hidden = false; if (ui.thread && threads.includes(ui.thread)) openThread(ui.thread); else showList(); }
     renderBadge();
     askMe().then(addDefaults).then(rebuildContacts).then(() => pollAll(true)).then(() => autoAdd()).then(hideNotifs);
-    setInterval(() => autoAdd(), 30e3);              // 1.7.9: chats added by themselves (once a minute for all tabs)
+    setInterval(() => autoAdd(), 30e3);
+    liveNotes(true); setInterval(() => liveNotes(), 30e3);   // 1.8.0: live keys of public chats              // 1.7.9: chats added by themselves (once a minute for all tabs)
     checkUpdate();
     setInterval(() => checkUpdate(), 20 * 60e3); // itself at most once an hour, shared by every tab
     setInterval(checkUpdate, 20 * 60e3);

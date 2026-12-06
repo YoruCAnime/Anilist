@@ -1,1 +1,1 @@
-{"version": "1.7.9", "notes": "Chats can be added by themselves (DMs on; mentions and profile messages as switches), the chat list survives logout / wiped site data, busy chats left out of AniList's notifications"}
+{"version": "1.8.0", "notes": "Live chat works in public message chats too (the key goes as one private message); auto-add counts public messages you post"}
