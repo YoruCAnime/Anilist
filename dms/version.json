@@ -1,1 +1,1 @@
-{"version": "1.7.8", "notes": "X / Twitter video links play for everyone (the link becomes the post's video file); videos uploaded to GitHub that would not play now play"}
+{"version": "1.7.9", "notes": "Chats can be added by themselves (DMs on; mentions and profile messages as switches), the chat list survives logout / wiped site data, busy chats left out of AniList's notifications"}

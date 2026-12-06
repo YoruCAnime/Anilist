@@ -2,13 +2,14 @@
 // @name         AniList DMs
 // @namespace    exos.anilist.dms
 // @author       YoruC
-// @version      1.7.8
+// @version      1.7.9
 // @description  Your private AniList message conversations as DMs: a chat button bottom right, newest messages, a red number for new ones, live preview, emojis, likes, reply / edit / delete. Add conversations with +.
 // @homepageURL  https://github.com/YoruCAnime/Anilist/tree/main/dms
 // @updateURL    https://raw.githubusercontent.com/YoruCAnime/Anilist/refs/heads/main/dms/anilist-dms.user.js
 // @downloadURL  https://raw.githubusercontent.com/YoruCAnime/Anilist/refs/heads/main/dms/anilist-dms.user.js
 // @match        https://anilist.co/*
-// @grant        none
+// @grant        GM_getValue
+// @grant        GM_setValue
 // @inject-into  page
 // @run-at       document-idle
 // ==/UserScript==
@@ -27,7 +28,7 @@
   const CACHE_KEEP = 40;       // messages remembered per conversation for instant opening
   const GROUP_GAP = 600;       // seconds: back-to-back messages by the same person closer than this share one name / picture
 
-  const VERSION = '1.7.8'; // the same as @version above
+  const VERSION = '1.7.9'; // the same as @version above
   // YoruC's conversations: on the first start they are added for whoever is IN them (the two people of each),
   // nobody else (AniList doesn't show private messages to others, and the script checks you are one of the two).
   const DEFAULT_THREADS = [1191588367, 1186054861];
@@ -51,7 +52,13 @@
     },
     del(k) { try { localStorage.removeItem(k); } catch (e) {} },
   };
-  const BACKUP_KEYS = ['adm:threads', 'adm:info', 'adm:pins', 'adm:me', 'adm:seen', 'adm:lseen'];
+  // 1.7.9: Tampermonkey's own storage: it survives logout and browsers that wipe a site's data on close
+  const gm = {
+    get(k, d) { try { return typeof GM_getValue === 'function' ? GM_getValue(k, d) : d; } catch (e) { return d; } },
+    set(k, v) { try { if (typeof GM_setValue === 'function') GM_setValue(k, v); } catch (e) {} },
+  };
+  const AUTO_KEYS = ['autoDm', 'autoMention', 'autoMsg', 'hideNotif'];
+  const BACKUP_KEYS = ['adm:ui', 'adm:threads', 'adm:info', 'adm:pins', 'adm:me', 'adm:seen', 'adm:lseen'];
   let backupReady = false, backupTimer = 0; // nothing is backed up before start-up has checked the backup (a wiped list must not overwrite it)
   // the backup copy of your list lives in its own small IndexedDB (kept apart from the page storage)
   function contactsDb(mode, job) {
@@ -75,11 +82,16 @@
         seen: Object.assign({}, store.get('adm:seen', {}), seen), lseen: store.get('adm:lseen', {}) };
       // the page storage did not take the list (full)? then the next start trusts this copy
       rec.unsaved = JSON.stringify(store.get('adm:threads', null)) !== JSON.stringify(rec.threads);
+      // 1.7.9: never overwrite the backup with a list of nobody (logged out) or an empty list you did not empty yourself
+      if (!rec.me || (!rec.threads.length && !store.get('adm:emptyOk', false))) return;
+      rec.ui = {}; AUTO_KEYS.forEach(k => { rec.ui[k] = ui[k]; });
       contactsDb('readwrite', os => os.put(rec)).catch(() => {});
+      gm.set('contacts:' + rec.me, rec);
     }, 1500);
   }
   const touch = matchMedia('(pointer: coarse)').matches;
-  const ui = Object.assign({ open: false, thread: 0, big: false, enterSends: !touch, smartPaste: true, preview: true, min: false, sound: true, soundPick: 'new', volume: 0.15, textSize: 1 }, store.get('adm:ui', {}));
+  const ui = Object.assign({ open: false, thread: 0, big: false, enterSends: !touch, smartPaste: true, preview: true, min: false, sound: true, soundPick: 'new', volume: 0.15, textSize: 1,
+    autoDm: true, autoMention: false, autoMsg: false, hideNotif: true }, store.get('adm:ui', {}));
   const saveUi = () => store.set('adm:ui', ui);
   let info = store.get('adm:info', {});
   // your conversations (1.0 / 1.1 only saved the list once you changed it: take it from what they remembered)
@@ -141,7 +153,8 @@
 
   // ---- AniList API (the site's own endpoint and login, like Chat View) --------
   function token() {
-    if (window.al_token) return window.al_token;
+    const w = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+    if (w.al_token) return w.al_token;
     for (const s of document.scripts) {
       const m = !s.src && s.textContent.match(/al_token\s*=\s*"([^"]+)"/);
       if (m) return m[1];
@@ -1544,6 +1557,15 @@
         updRow(),
         tick('enterSends', 'Enter sends (Shift+Enter = new line). Off: Ctrl+Enter sends'),
         tick('smartPaste', 'Pasting a GIF, picture, video or YouTube link adds it as a picture / player'),
+        el('div', { class: 'adm-note', style: 'margin-top:4px' }, 'Add chats by themselves when:'),
+        ...[['autoDm', 'someone sends you a private message, or you send one'], ['autoMention', 'someone mentions you (@' + 'name)'],
+            ['autoMsg', 'someone posts a message on your profile (not private)']].map(([key, label]) =>
+          el('label', { style: 'margin-left:14px' }, el('input', { type: 'checkbox', checked: ui[key], onchange: e => {
+            ui[key] = e.target.checked; saveUi();
+            const s = store.get('adm:autoSince', {}); if (ui[key]) { s[key] = Math.floor(Date.now() / 1000); store.set('adm:autoSince', s); }
+          } }), label)),
+        el('label', {}, el('input', { type: 'checkbox', checked: ui.hideNotif, onchange: e => { ui.hideNotif = e.target.checked; saveUi(); hideNotifs(); } }),
+          "Leave chats with more than 4 messages out of AniList's own notifications (they stay in your chats)"),
         ui.pos || ui.w || ui.h ? el('button', { class: 'adm-btn', type: 'button', style: 'align-self:flex-start', onclick: () => {
           delete ui.pos; delete ui.w; delete ui.h; ui.big = false; saveUi(); place(); listHead(); renderList();
         } }, 'Put the chat back in the corner (normal size)') : null,
@@ -1641,6 +1663,79 @@
     renderList(); renderBadge();
   }
 
+  // ---- 1.7.9: chats added by themselves (switches in ⋯). Only what happens after a switch is turned on, at most once a
+  // minute for all tabs together; reading AniList's notifications here never marks them read. ----
+  const AUTO_OF = { dm: 'autoDm', mention: 'autoMention', msg: 'autoMsg' };
+  const Q_AUTO = `query($me:Int){n:Page(perPage:25){notifications(type_in:[ACTIVITY_MESSAGE,ACTIVITY_REPLY,ACTIVITY_REPLY_SUBSCRIBED,ACTIVITY_MENTION],resetNotificationCount:false){
+      ... on ActivityMessageNotification{type activityId createdAt} ... on ActivityReplyNotification{type activityId createdAt}
+      ... on ActivityReplySubscribedNotification{type activityId createdAt} ... on ActivityMentionNotification{type activityId createdAt}}}
+    s:Page(perPage:10){activities(messengerId:$me,type:MESSAGE,sort:ID_DESC){... on MessageActivity{id isPrivate createdAt}}}}`;
+  function autoSince(key) {
+    const s = store.get('adm:autoSince', {});
+    if (!s[key]) { s[key] = Math.floor(Date.now() / 1000); store.set('adm:autoSince', s); }
+    return s[key];
+  }
+  let autoBusy = false;
+  async function autoAdd(force) {
+    const on = Object.values(AUTO_OF).filter(k => ui[k]);
+    if (autoBusy || !on.length || !token()) return;
+    if (!force && Date.now() - store.get('adm:autoAt', 0) < 55e3) return;
+    store.set('adm:autoAt', Date.now());
+    autoBusy = true;
+    try {
+      if (!me) await askMe();
+      if (!me) return;
+      const d = await gql(Q_AUTO, { me });
+      const cand = new Map();
+      const put = (id, t, mention) => { if (!id) return; const c = cand.get(id) || { t: 0, mention: false }; c.t = Math.max(c.t, t || 0); c.mention = c.mention || mention; cand.set(id, c); };
+      for (const n of (d.n && d.n.notifications) || []) if (n && n.activityId) put(n.activityId, n.createdAt, n.type === 'ACTIVITY_MENTION');
+      for (const a of (d.s && d.s.activities) || []) if (a && a.id && a.isPrivate) put(a.id, a.createdAt, false); // you wrote to someone
+      const removed = store.get('adm:removed', {}), first = Math.min(...on.map(autoSince));
+      threads = store.get('adm:threads', threads);
+      const ids = [...cand.keys()].filter(id => !threads.includes(id) && cand.get(id).t > first && !((removed[id] || 0) >= cand.get(id).t)).slice(0, 10);
+      if (!ids.length) return;
+      const q = await gql('query{' + ids.map((id, k) => `a${k}:Activity(id:${id}){${ACT}}`).join(' ') + '}');
+      const added = [];
+      ids.forEach((id, k) => {
+        const a = q['a' + k], c = cand.get(id);
+        if (!a || !a.id || !(a.messenger || a.user)) return;   // a list update ("watched episode 3") can't be a chat
+        const msg = !!a.messenger, mine = msg && a.recipient && (a.messenger.id === me || a.recipient.id === me);
+        const kind = msg && a.isPrivate && mine ? 'dm' : c.mention ? 'mention' : msg && mine ? 'msg' : null;
+        if (!kind || !ui[AUTO_OF[kind]] || c.t <= autoSince(AUTO_OF[kind])) return;
+        const meta = metaOf(a); if (!meta) return;
+        info[id] = Object.assign(info[id] || {}, meta);
+        threads = [...threads.filter(x => x !== id), id];
+        added.push([id, c.t]);
+      });
+      if (!added.length) return;
+      store.set('adm:threads', threads); store.set('adm:info', info);
+      for (const [id, t] of added) {
+        try {
+          const { msgs } = await refreshThread(id);
+          const old = msgs.filter(m => m.t < t); // what came before the message that added it counts as read
+          if (old.length) markSeen(id, old);
+        } catch (e) {}
+      }
+      store.set('adm:info', info);
+      renderBadge(); if (ui.open && !T) renderList();
+    } catch (e) {} finally { autoBusy = false; }
+  }
+
+  // ---- 1.7.9: AniList's own notifications page leaves out chats that are in your list with more than 4 messages
+  // (the chat shows them; switch in ⋯). The list is checked whenever AniList draws something there. ----
+  let notifTimer = 0;
+  function hideNotifs() {
+    if (!/^\/notifications/.test(location.pathname)) return;
+    document.querySelectorAll('.notification').forEach(n => {
+      const a = n.querySelector('a[href*="/activity/"]');
+      const id = a ? +((/\/activity\/(\d+)/.exec(a.getAttribute('href') || '') || [])[1] || 0) : 0;
+      const hide = !!(ui.hideNotif && id && threads.includes(id) && ((info[id] || {}).count || 0) + 1 > 4);
+      if (hide !== n.classList.contains('adm-nhide')) { n.classList.toggle('adm-nhide', hide); n.style.display = hide ? 'none' : ''; }
+    });
+  }
+  new MutationObserver(() => { if (notifTimer || !/^\/notifications/.test(location.pathname)) return; notifTimer = requestAnimationFrame(() => { notifTimer = 0; hideNotifs(); }); })
+    .observe(document.documentElement, { childList: true, subtree: true });
+
   // Your recent message posts (on your profile + the ones you sent), to add with one click.
   const MSG = `... on MessageActivity{id isPrivate replyCount createdAt messenger{${U}} recipient{${U}}}`;
   let suggest = null; // {at, list} - asked at most once per 2 minutes
@@ -1698,6 +1793,7 @@
   }
 
   function removeThread(id) {
+    const rm = store.get('adm:removed', {}); rm[id] = Math.floor(Date.now() / 1000); store.set('adm:removed', rm);
     threads = store.get('adm:threads', threads).filter(x => x !== id);
     store.set('adm:threads', threads);
     if (!threads.length) store.set('adm:emptyOk', true); else store.del('adm:emptyOk');
@@ -2737,7 +2833,7 @@
     else if (e.key === 'adm:threads') { threads = store.get('adm:threads', threads); if (T && !threads.includes(T.id)) showList(); }
     else if (e.key === 'adm:info') info = store.get('adm:info', info);
     else if (e.key === 'adm:upd') { upd = store.get('adm:upd', upd); renderHead(); return; }
-    else if (e.key === 'adm:ui') { const u = store.get('adm:ui', {}); ui.sound = u.sound; ui.soundPick = u.soundPick; ui.volume = u.volume; return; }
+    else if (e.key === 'adm:ui') { const u = store.get('adm:ui', {}); ui.sound = u.sound; ui.soundPick = u.soundPick; ui.volume = u.volume; AUTO_KEYS.forEach(k => { if (k in u) ui[k] = u[k]; }); hideNotifs(); return; }
     else if (e.key === 'adm:sounds' || e.key === 'adm:drop') { /* the list below redraws with the new names */ }
     else if (e.key.startsWith('adm:lm:')) { if (T && e.key === 'adm:lm:' + T.id) liveUpdated(T); }
     else if (e.key.startsWith('adm:lk:')) { if (T && e.key === 'adm:lk:' + T.id) { convoHead(); liveStream(T); } }
@@ -2753,9 +2849,16 @@
   async function restoreContacts() {
     let rec = null;
     try { rec = await contactsDb('readonly', os => os.get('contacts')); } catch (e) {}
-    if (!rec || !(rec.threads || []).length) return;
-    if (!me) { try { const d = await gql(Q_ME); if (d.Viewer && d.Viewer.id) { me = d.Viewer.id; store.set('adm:me', me); } } catch (e) {} } // whose list is it? only the logged-in account's own
-    if (!me || rec.me !== me) return;
+    if (!me && token()) { try { const d = await gql(Q_ME); if (d.Viewer && d.Viewer.id) { me = d.Viewer.id; store.set('adm:me', me); } } catch (e) {} } // whose list is it? only the logged-in account's own
+    if (!me) return;
+    const kept = gm.get('contacts:' + me, null);    // 1.7.9: the copy in Tampermonkey (survives a wiped site)
+    if (kept && kept.ui) {                           // your switches come back too
+      const u = store.get('adm:ui', {}); let ch = false;
+      AUTO_KEYS.forEach(k => { if (!(k in u) && k in kept.ui) { ui[k] = kept.ui[k]; ch = true; } });
+      if (ch) saveUi();
+    }
+    rec = [rec, kept].filter(r => r && r.me === me && (r.threads || []).length).sort((a, b) => (b.at || 0) - (a.at || 0))[0];
+    if (!rec) return;
     if ((threads.length || store.get('adm:emptyOk', false)) && !rec.unsaved) return;
     store.set('adm:built', true);
     threads = rec.threads.slice(); info = Object.assign({}, rec.info || {}, info);
@@ -2792,7 +2895,8 @@
     build();
     if (ui.open) { panel.hidden = false; if (ui.thread && threads.includes(ui.thread)) openThread(ui.thread); else showList(); }
     renderBadge();
-    askMe().then(addDefaults).then(rebuildContacts).then(() => pollAll(true));
+    askMe().then(addDefaults).then(rebuildContacts).then(() => pollAll(true)).then(() => autoAdd()).then(hideNotifs);
+    setInterval(() => autoAdd(), 30e3);              // 1.7.9: chats added by themselves (once a minute for all tabs)
     checkUpdate();
     setInterval(() => checkUpdate(), 20 * 60e3); // itself at most once an hour, shared by every tab
     setInterval(checkUpdate, 20 * 60e3);
