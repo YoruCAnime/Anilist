@@ -2,7 +2,7 @@
 // @name         AniList DMs
 // @namespace    exos.anilist.dms
 // @author       YoruC
-// @version      1.8.0
+// @version      1.8.1
 // @description  Your private AniList message conversations as DMs: a chat button bottom right, newest messages, a red number for new ones, live preview, emojis, likes, reply / edit / delete. Add conversations with +.
 // @homepageURL  https://github.com/YoruCAnime/Anilist/tree/main/dms
 // @updateURL    https://raw.githubusercontent.com/YoruCAnime/Anilist/refs/heads/main/dms/anilist-dms.user.js
@@ -28,7 +28,7 @@
   const CACHE_KEEP = 40;       // messages remembered per conversation for instant opening
   const GROUP_GAP = 600;       // seconds: back-to-back messages by the same person closer than this share one name / picture
 
-  const VERSION = '1.8.0'; // the same as @version above
+  const VERSION = '1.8.1'; // the same as @version above
   // YoruC's conversations: on the first start they are added for whoever is IN them (the two people of each),
   // nobody else (AniList doesn't show private messages to others, and the script checks you are one of the two).
   const DEFAULT_THREADS = [1191588367, 1186054861];
@@ -1614,7 +1614,8 @@
             ['autoMsg', 'a message is posted on your profile, or you post one on someone\'s (not private)']].map(([key, label]) =>
           el('label', { style: 'margin-left:14px' }, el('input', { type: 'checkbox', checked: ui[key], onchange: e => {
             ui[key] = e.target.checked; saveUi();
-            const s = store.get('adm:autoSince', {}); if (ui[key]) { s[key] = Math.floor(Date.now() / 1000); store.set('adm:autoSince', s); }
+            // 1.8.1: ticking a switch also picks up the last 24 hours (a message that came just before you ticked it), and looks at once
+            const s = store.get('adm:autoSince', {}); if (ui[key]) { s[key] = Math.floor(Date.now() / 1000) - 86400; store.set('adm:autoSince', s); autoAdd(true); }
           } }), label)),
         el('label', {}, el('input', { type: 'checkbox', checked: ui.hideNotif, onchange: e => { ui.hideNotif = e.target.checked; saveUi(); hideNotifs(); } }),
           "Leave chats with more than 4 messages out of AniList's own notifications (they stay in your chats)"),
@@ -1727,10 +1728,11 @@
     if (!s[key]) { s[key] = Math.floor(Date.now() / 1000); store.set('adm:autoSince', s); }
     return s[key];
   }
-  let autoBusy = false;
+  let autoBusy = false, autoAgain = false;
   async function autoAdd(force) {
     const on = Object.values(AUTO_OF).filter(k => ui[k]);
-    if (autoBusy || !on.length || !token()) return;
+    if (autoBusy) { if (force) autoAgain = true; return; }   // 1.8.1: a switch ticked while it looks: look again after
+    if (!on.length || !token()) return;
     if (!force && Date.now() - store.get('adm:autoAt', 0) < 55e3) return;
     store.set('adm:autoAt', Date.now());
     autoBusy = true;
@@ -1771,7 +1773,7 @@
       }
       store.set('adm:info', info);
       renderBadge(); if (ui.open && !T) renderList();
-    } catch (e) {} finally { autoBusy = false; }
+    } catch (e) {} finally { autoBusy = false; if (autoAgain) { autoAgain = false; autoAdd(true); } }
   }
 
   // ---- 1.7.9: AniList's own notifications page leaves out chats that are in your list with more than 4 messages

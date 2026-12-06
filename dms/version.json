@@ -1,1 +1,1 @@
-{"version": "1.8.0", "notes": "Live chat works in public message chats too (the key goes as one private message); auto-add counts public messages you post"}
+{"version": "1.8.1", "notes": "Ticking an auto-add switch also brings in the last 24 hours and looks at once"}
