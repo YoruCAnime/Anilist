@@ -2,7 +2,7 @@
 // @name         AniList DMs
 // @namespace    exos.anilist.dms
 // @author       YoruC
-// @version      1.7.7
+// @version      1.7.8
 // @description  Your private AniList message conversations as DMs: a chat button bottom right, newest messages, a red number for new ones, live preview, emojis, likes, reply / edit / delete. Add conversations with +.
 // @homepageURL  https://github.com/YoruCAnime/Anilist/tree/main/dms
 // @updateURL    https://raw.githubusercontent.com/YoruCAnime/Anilist/refs/heads/main/dms/anilist-dms.user.js
@@ -27,7 +27,7 @@
   const CACHE_KEEP = 40;       // messages remembered per conversation for instant opening
   const GROUP_GAP = 600;       // seconds: back-to-back messages by the same person closer than this share one name / picture
 
-  const VERSION = '1.7.7'; // the same as @version above
+  const VERSION = '1.7.8'; // the same as @version above
   // YoruC's conversations: on the first start they are added for whoever is IN them (the two people of each),
   // nobody else (AniList doesn't show private messages to others, and the script checks you are one of the two).
   const DEFAULT_THREADS = [1191588367, 1186054861];
@@ -272,6 +272,7 @@
     node.querySelectorAll('video').forEach(v => {
       v.autoplay = false; v.removeAttribute('autoplay'); v.removeAttribute('controls');
       v.muted = true; v.loop = true; v.preload = 'metadata'; v.title = 'Click to watch big';
+      v.addEventListener('error', () => rescueVideo(v), true); // true: a <source> inside reports here too
       watchVideo(v);
     });
     if (vm) { box._vm = vm; box.appendChild(node); }
@@ -286,6 +287,22 @@
     vidIO.observe(v);
   }
   function unwatchVideo(v) { if (vidIO) vidIO.unobserve(v); try { v.pause(); } catch (e) {} }
+  // A video that will not play from its link (GitHub hands uploaded files over as a plain "file", not as a video, which some
+  // browsers refuse to play) is fetched whole and played from that copy, labelled as the video it is.
+  function rescueVideo(v) {
+    if (v._rescued) return;
+    const url = v.dataset.src || v.currentSrc || v.src || (v.querySelector('source') || {}).src || '';
+    if (!/^https?:\/\//i.test(url)) return;
+    v._rescued = true;
+    fetch(url, { credentials: 'omit' }).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); }).then(buf => {
+      if (!v.isConnected) return;
+      v.dataset.src = url; // the real link (right-click > copy, the big view)
+      v.querySelectorAll('source').forEach(s => s.remove());
+      v.src = URL.createObjectURL(new Blob([buf], { type: /\.webm(\?|#|$)/i.test(url) ? 'video/webm' : 'video/mp4' }));
+      v.load();
+      if (v.autoplay || v.muted) v.play().catch(() => {});
+    }).catch(() => {});
+  }
   function dropVms(root) {
     root.querySelectorAll('.adm-text, .adm-preview').forEach(b => { if (b._vm) { try { b._vm.$destroy(); } catch (e) {} b._vm = null; } });
     root.querySelectorAll('.adm-text video').forEach(unwatchVideo);
@@ -2586,6 +2603,7 @@
     if (media.tagName === 'VIDEO') {
       const src = media.currentSrc || media.src || (media.querySelector('source') || {}).src || '';
       big = el('video', { class: 'adm-lb-media', src, controls: true, autoplay: true, loop: true, playsinline: true });
+      big.addEventListener('error', () => rescueVideo(big), true);
       big.muted = false; // opened by your click, so it may play with sound
       big.play().catch(() => { big.muted = true; big.play().catch(() => {}); });
     } else {

@@ -1,1 +1,1 @@
-{"version": "1.7.7", "notes": "X / Twitter video links play: webm(x.com link) or a pasted post link becomes the post's video file"}
+{"version": "1.7.8", "notes": "X / Twitter video links play for everyone (the link becomes the post's video file); videos uploaded to GitHub that would not play now play"}
