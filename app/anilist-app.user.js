@@ -2,7 +2,7 @@
 // @name         AniList App
 // @namespace    yoruc.anilist.app
 // @author       YoruC
-// @version      1.4.2
+// @version      1.4.3
 // @description  Turns AniList on your phone into an app: bottom tabs (Home, Watching, Search, Alerts, Me), a fast feed with double-tap likes and Like all, easy follow buttons, +1 episode tracking with this week's airing, one-tap Plan / Watch from search, notifications with pictures, nice profiles. Comes with AniList DMs (live chat), the GIF & Picture Picker, Like Previews and Chat View.
 // @match        https://anilist.co/*
 // @grant        GM_xmlhttpRequest
@@ -23,7 +23,7 @@
 // @downloadURL  https://raw.githubusercontent.com/YoruCAnime/Anilist/refs/heads/main/app/anilist-app.user.js
 // ==/UserScript==
 // AniList App by YoruC. Built from separate files by build.py - edit those, not this file.
-// Inside: AniList DMs 1.7.5, GIF & Picture Picker 1.5.9, Like Previews 1.5.0, Chat View (mobile) 2.9.1.
+// Inside: AniList DMs 1.7.8, GIF & Picture Picker 1.5.9, Like Previews 1.6.0, Chat View (mobile) 2.9.1.
 // If you also have one of those as its own script, the app sees it and leaves that tool to it (no doubles).
 (function () {
   'use strict';
@@ -33,11 +33,11 @@
     // ===== AniList App: the app part. Runs INSIDE AniList's page (its login, its router), put there by the userscript. =====
     'use strict';
     if (window.__alaApp) return;
-    window.__alaApp = "1.4.2";
-    const VERSION = "1.4.2";
+    window.__alaApp = "1.4.3";
+    const VERSION = "1.4.3";
     const CSS = "#ala { --a-bar: 62px; --a-acc: #3db4f2; --a-acc-rgb: 61,180,242; --a-heart: #ff4f79; --a-ok: #4cca51; --a-warn: #f5a524;\n  --a-bg: #0b1220; --a-surf: #121b2c; --a-surf2: #192439; --a-surf3: #223049; --a-line: rgba(255,255,255,.07);\n  --a-text: #e7eef8; --a-mute: #8d9cb4; --a-glass: rgba(14,21,35,.93); --a-shadow: 0 6px 24px rgba(0,0,0,.35);\n  font-family: Overpass, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif; color: var(--a-text);\n  -webkit-tap-highlight-color: transparent; font-size: 14px; line-height: 1.4; }\n#ala.ala-light { --a-bg: #eef2f8; --a-surf: #ffffff; --a-surf2: #f2f5fa; --a-surf3: #e5eaf2; --a-line: rgba(15,35,70,.09);\n  --a-text: #1a2537; --a-mute: #66748c; --a-glass: rgba(255,255,255,.94); --a-shadow: 0 6px 24px rgba(30,50,90,.14); }\n#ala *, #ala *::before, #ala *::after { box-sizing: border-box; }\n:where(#ala) button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }\n:where(#ala) a { color: inherit; text-decoration: none; }\n:where(#ala) img { max-width: 100%; }\n#ala [hidden] { display: none !important; }\nhtml.ala-on body { padding-bottom: calc(var(--ala-bar, 62px) + env(safe-area-inset-bottom)); }\nhtml.ala-on .mobile-nav { display: none !important; }\nhtml.ala-scr-open, html.ala-scr-open body { overflow: hidden !important; overscroll-behavior: none; }\nhtml.ala-on .adm-root { bottom: calc(var(--ala-bar, 62px) + 12px + env(safe-area-inset-bottom)) !important; }\n@media (max-width: 760px) {\n  html.ala-on .adm-panel, html.ala-on .adm-big .adm-panel { top: 10px !important;\n    bottom: max(calc(var(--ala-bar, 62px) + 8px + env(safe-area-inset-bottom)), calc(var(--adm-kb, 0px) + 6px)) !important; }\n}\nhtml.ala-on .acv-fab { bottom: calc(var(--ala-bar, 62px) + 64px) !important; }\n.ala-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2147481500; display: flex; justify-content: space-around; align-items: stretch;\n  height: calc(var(--a-bar) + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom);\n  background: var(--a-glass); -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4);\n  border-top: 1px solid var(--a-line); }\n.ala-tab { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--a-mute);\n  font-size: 10.5px; font-weight: 700; letter-spacing: .02em; position: relative; touch-action: manipulation; }\n.ala-tab svg { width: 24px; height: 24px; transition: transform .18s; }\n.ala-tab.on { color: var(--a-acc); }\n.ala-tab.on svg { transform: translateY(-1px) scale(1.08); }\n.ala-tab:active svg { transform: scale(.88); }\n.ala-tab .ala-av { width: 25px; height: 25px; border-radius: 50%; background: var(--a-surf3) center/cover; border: 2px solid transparent; }\n.ala-tab.on .ala-av { border-color: var(--a-acc); }\n.ala-badge { position: absolute; top: 6px; left: calc(50% + 6px); min-width: 17px; height: 17px; padding: 0 5px; border-radius: 9px;\n  background: var(--a-heart); color: #fff; font-size: 10.5px; font-weight: 800; line-height: 17px; text-align: center;\n  box-shadow: 0 0 0 2px var(--a-bg); }\n.ala-screens { position: fixed; left: 0; right: 0; top: 0; bottom: calc(var(--a-bar) + env(safe-area-inset-bottom)); z-index: 2147481000;\n  background: var(--a-bg); overflow: hidden; }\n.ala-scr { position: absolute; inset: 0; z-index: 0; background: var(--a-bg); display: flex; flex-direction: column; }\n.ala-scr.ala-layer { z-index: 1; }\n.ala-scr.ala-layer { animation: ala-in .22s cubic-bezier(.2,.8,.2,1); box-shadow: -10px 0 30px rgba(0,0,0,.35); }\n@keyframes ala-in { from { transform: translateX(40%); opacity: .4; } to { transform: none; opacity: 1; } }\n.ala-scroll { flex: 1; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; position: relative; }\n.ala-head { position: sticky; top: 0; z-index: 5; background: var(--a-glass); -webkit-backdrop-filter: blur(16px) saturate(1.4);\n  backdrop-filter: blur(16px) saturate(1.4); border-bottom: 1px solid var(--a-line); padding: 10px 14px 8px; padding-top: max(10px, env(safe-area-inset-top)); }\n.ala-hrow { display: flex; align-items: center; gap: 10px; min-height: 36px; }\n.ala-title { font-size: 21px; font-weight: 800; letter-spacing: -.01em; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\n.ala-ib { width: 36px; height: 36px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; flex: none;\n  background: var(--a-surf2); color: var(--a-text); touch-action: manipulation; transition: transform .12s; }\n.ala-ib:active { transform: scale(.9); }\n.ala-ib svg { width: 19px; height: 19px; }\n.ala-ib.ala-acc { background: var(--a-acc); color: #fff; }\n.ala-seg { display: flex; background: var(--a-surf2); border-radius: 12px; padding: 3px; gap: 2px; margin-top: 9px; }\n.ala-seg button { flex: 1; height: 32px; border-radius: 9px; font-weight: 700; font-size: 13.5px; color: var(--a-mute); transition: background .15s, color .15s; }\n.ala-seg button.on { background: var(--a-surf); color: var(--a-text); box-shadow: 0 1px 4px rgba(0,0,0,.18); }\n#ala.ala-light .ala-seg button.on { background: #fff; }\n.ala-chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin-top: 8px; padding-bottom: 1px; }\n.ala-chips::-webkit-scrollbar { display: none; }\n.ala-chip { flex: none; height: 28px; padding: 0 12px; border-radius: 14px; background: var(--a-surf2); color: var(--a-mute); font-size: 12.5px; font-weight: 700; }\n.ala-chip.on { background: rgba(var(--a-acc-rgb), .18); color: var(--a-acc); }\n.ala-pad { padding: 10px 10px 24px; }\n.ala-empty { text-align: center; color: var(--a-mute); padding: 40px 24px; font-size: 14px; }\n.ala-empty b { display: block; color: var(--a-text); font-size: 16px; margin-bottom: 6px; }\n.ala-btn { height: 38px; padding: 0 16px; border-radius: 12px; background: var(--a-surf2); font-weight: 700; font-size: 13.5px;\n  display: inline-flex; align-items: center; justify-content: center; gap: 6px; touch-action: manipulation; transition: transform .12s, filter .12s; }\n.ala-btn:active { transform: scale(.96); }\n.ala-btn.ala-pri { background: var(--a-acc); color: #fff; }\n.ala-btn.ala-ghost { background: transparent; border: 1px solid var(--a-line); }\n.ala-btn.ala-danger { color: #ff6b81; }\n.ala-btn[disabled] { opacity: .5; }\n.ala-btn svg { width: 17px; height: 17px; }\n.ala-sec { margin: 18px 4px 8px; display: flex; align-items: baseline; gap: 8px; }\n.ala-sec h3 { margin: 0; font-size: 15.5px; font-weight: 800; flex: 1; }\n.ala-sec small { color: var(--a-mute); font-weight: 700; font-size: 12px; }\n.ala-spin { width: 26px; height: 26px; margin: 26px auto; border-radius: 50%; border: 3px solid var(--a-surf3); border-top-color: var(--a-acc); animation: ala-rot .8s linear infinite; }\n@keyframes ala-rot { to { transform: rotate(360deg); } }\n.ala-more { height: 1px; }\n.ala-ptr { position: absolute; left: 50%; top: 6px; width: 34px; height: 34px; margin-left: -17px; border-radius: 50%; background: var(--a-surf);\n  box-shadow: var(--a-shadow); display: flex; align-items: center; justify-content: center; color: var(--a-acc); z-index: 6;\n  transform: translateY(-60px); pointer-events: none; }\n.ala-ptr svg { width: 18px; height: 18px; }\n.ala-ptr.go svg { animation: ala-rot .7s linear infinite; }\n.ala-newpill { position: sticky; top: 112px; z-index: 4; display: flex; justify-content: center; height: 0; overflow: visible; }\n.ala-newpill button { height: 32px; padding: 0 14px; border-radius: 16px; background: var(--a-acc); color: #fff; font-weight: 800; font-size: 12.5px;\n  box-shadow: 0 6px 18px rgba(var(--a-acc-rgb), .45); animation: ala-drop .25s ease-out; }\n@keyframes ala-drop { from { transform: translateY(-14px); opacity: 0; } }\n.ala-card { background: var(--a-surf); border-radius: 18px; margin: 0 0 10px; padding: 12px 12px 6px; position: relative;\n  content-visibility: auto; contain-intrinsic-size: auto 170px; touch-action: manipulation; border: 1px solid var(--a-line); }\n.ala-card.ala-pinned { border-color: rgba(var(--a-acc-rgb), .45); }\n.ala-ch { display: flex; align-items: center; gap: 10px; }\n.ala-avatar { display: block; width: 40px; height: 40px; border-radius: 50%; flex: none; background: var(--a-surf3) center/cover; }\n.ala-who { flex: 1; min-width: 0; line-height: 1.25; }\n.ala-name { font-weight: 800; font-size: 14.5px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\n.ala-time { color: var(--a-mute); font-size: 12px; font-weight: 600; }\n.ala-follow { height: 28px; padding: 0 12px; border-radius: 14px; background: rgba(var(--a-acc-rgb), .16); color: var(--a-acc);\n  font-weight: 800; font-size: 12px; flex: none; transition: background .15s, color .15s; touch-action: manipulation; }\n.ala-follow.on { background: var(--a-surf2); color: var(--a-mute); }\n.ala-follow.big { height: 38px; padding: 0 22px; border-radius: 12px; font-size: 14px; background: var(--a-acc); color: #fff; }\n.ala-follow.big.on { background: var(--a-surf2); color: var(--a-text); }\n.ala-body { margin: 9px 0 4px; overflow-wrap: anywhere; }\n.ala-text { position: relative; max-height: 440px; overflow: hidden; font-size: 14.5px; line-height: 1.5; }\n.ala-text.open { max-height: none; }\n.ala-text.over:not(.open)::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 70px; background: linear-gradient(transparent, var(--a-surf)); pointer-events: none; }\n.ala-readmore { color: var(--a-acc); font-weight: 800; font-size: 13px; padding: 4px 0; display: none; }\n.ala-text.over + .ala-readmore { display: inline-block; }\n.ala-text.open + .ala-readmore { display: none; }\n.ala-old p { margin: 0 0 .55em; }\n.ala-old p:last-child { margin-bottom: 0; }\n.ala-old img, .ala-old video { max-width: 100%; height: auto; border-radius: 10px; vertical-align: middle; }\n.ala-old video { background: #000; }\n.ala-old a { color: var(--a-acc); }\n.ala-old h1, .ala-old h2, .ala-old h3, .ala-old h4, .ala-old h5 { margin: .3em 0 .4em; line-height: 1.25; }\n.ala-old h1 { font-size: 20px; } .ala-old h2 { font-size: 18px; } .ala-old h3, .ala-old h4, .ala-old h5 { font-size: 16px; }\n.ala-old blockquote { margin: .4em 0; padding: 4px 12px; border-left: 3px solid rgba(var(--a-acc-rgb), .6); background: var(--a-surf2); border-radius: 0 10px 10px 0; }\n.ala-old pre, .ala-old code { background: var(--a-surf2); border-radius: 6px; font-size: 12.5px; padding: 1px 5px; white-space: pre-wrap; }\n.ala-old hr { border: 0; border-top: 1px solid var(--a-line); }\n.ala-old center, .ala-old .center { display: block; text-align: center; }\n.ala-old ul, .ala-old ol { padding-left: 1.3em; margin: .3em 0; }\n#ala .ala-native .markdown { color: var(--a-text); font-size: inherit; word-break: break-word; }\n#ala .ala-native img, #ala .ala-native video { max-width: 100%; height: auto; }\n#ala .ala-native .youtube, #ala .ala-native lite-youtube, #ala .ala-native iframe { max-width: 100%; }\n#ala .ala-native .markdown a { color: rgb(var(--color-blue, 61,180,242)); }\n.ala-spoiler { background: var(--a-surf3); border-radius: 8px; padding: 2px 8px; cursor: pointer; display: inline-block; }\n.ala-spoiler:not(.open) > * { display: none; }\n.ala-spoiler:not(.open)::before { content: 'Spoiler, tap to see'; font-size: 12.5px; font-weight: 800; color: var(--a-mute); }\n.ala-spoiler.open { background: transparent; padding: 0; display: block; }\n.ala-yt { display: block; position: relative; border-radius: 12px; overflow: hidden; max-width: 420px; aspect-ratio: 16/9; background: #000 center/cover; margin: 4px 0; }\n.ala-yt::after { content: ''; position: absolute; left: 50%; top: 50%; width: 58px; height: 40px; margin: -20px 0 0 -29px; border-radius: 12px;\n  background: rgba(230,30,30,.92) url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='white' d='M9 7v10l8-5z'/%3E%3C/svg%3E\") center/26px no-repeat; }\n.ala-list { display: flex; gap: 12px; align-items: center; padding: 8px; margin: 2px -4px 2px; border-radius: 14px;\n  background: linear-gradient(90deg, rgba(var(--m-rgb, 61,180,242), .16), transparent 75%); }\n.ala-cover { width: 54px; height: 76px; border-radius: 9px; flex: none; background: var(--a-surf3) center/cover; position: relative; box-shadow: 0 3px 10px rgba(0,0,0,.25); }\n.ala-cover .ala-plus { position: absolute; right: -6px; bottom: -6px; width: 24px; height: 24px; border-radius: 50%; background: var(--a-acc); color: #fff;\n  display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 2px var(--a-surf); }\n.ala-cover .ala-plus svg { width: 14px; height: 14px; }\n.ala-ltxt { flex: 1; min-width: 0; font-size: 14px; }\n.ala-ltxt b { font-weight: 800; color: var(--a-text); }\n.ala-ltxt .ala-st { color: var(--a-mute); font-weight: 600; }\n.ala-cf { display: flex; align-items: center; gap: 2px; margin-top: 4px; }\n.ala-act { height: 36px; min-width: 44px; padding: 0 10px; border-radius: 18px; display: inline-flex; align-items: center; gap: 6px; color: var(--a-mute);\n  font-weight: 800; font-size: 13px; touch-action: manipulation; transition: background .15s, color .15s; }\n.ala-act:active { background: var(--a-surf2); }\n.ala-act svg { width: 20px; height: 20px; }\n.ala-act.liked { color: var(--a-heart); }\n.ala-act.liked svg { animation: ala-pop .35s; }\n@keyframes ala-pop { 40% { transform: scale(1.35); } }\n.ala-sp { flex: 1; }\n.ala-burst { position: absolute; width: 90px; height: 90px; margin: -45px 0 0 -45px; pointer-events: none; color: var(--a-heart); z-index: 3;\n  animation: ala-burst .7s ease-out forwards; filter: drop-shadow(0 4px 12px rgba(255,79,121,.55)); }\n@keyframes ala-burst { 0% { transform: scale(.2); opacity: 0; } 20% { transform: scale(1.1); opacity: 1; } 40% { transform: scale(.95); } 100% { transform: scale(1.25) translateY(-20px); opacity: 0; } }\n.ala-replies { border-top: 1px solid var(--a-line); margin: 6px -12px 0; padding: 8px 12px 10px; }\n.ala-reply { display: flex; gap: 9px; padding: 7px 0; }\n.ala-reply .ala-avatar { width: 30px; height: 30px; }\n.ala-rb { flex: 1; min-width: 0; background: var(--a-surf2); border-radius: 4px 14px 14px 14px; padding: 7px 10px 6px; }\n.ala-rb .ala-name { font-size: 13px; display: inline; }\n.ala-rb .ala-time { margin-left: 6px; }\n.ala-rb .ala-md { font-size: 14px; margin-top: 2px; }\n.ala-rlike { align-self: center; color: var(--a-mute); font-size: 11.5px; font-weight: 800; display: flex; flex-direction: column; align-items: center; min-width: 30px; }\n.ala-rlike svg { width: 17px; height: 17px; }\n.ala-rlike.liked { color: var(--a-heart); }\n.ala-compose { margin-top: 8px; }\n#ala .ala-compose .markdown-editor { display: flex; gap: 5px; align-items: center; min-height: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;\n  background: none; border: 0; padding: 0 0 7px; margin: 0; box-shadow: none; grid-template-columns: none; }\n#ala .ala-compose .markdown-editor::-webkit-scrollbar { display: none; }\n#ala .ala-tb { flex: none; height: 32px; min-width: 34px; padding: 0 9px; border-radius: 9px; background: var(--a-surf2); color: var(--a-text);\n  font-size: 13px; font-weight: 800; line-height: 1; touch-action: manipulation; border: 1px solid var(--a-line); }\n#ala .ala-tb:active { background: var(--a-surf3); transform: scale(.94); }\n#ala .ala-tb.ala-pvb { font-family: \"Segoe UI Emoji\", \"Noto Color Emoji\", sans-serif; opacity: .55; }\n#ala .ala-tb.ala-pvb.on { opacity: 1; background: rgba(var(--a-acc-rgb), .18); border-color: rgba(var(--a-acc-rgb), .45); }\n#ala .ala-compose .markdown-editor > .gp-btn { order: -1; flex: none; height: 32px; min-width: 42px; padding: 0 8px; border-radius: 9px; display: inline-flex;\n  align-items: center; justify-content: center; color: var(--a-acc); border: 1.5px solid currentColor; background: rgba(var(--a-acc-rgb), .1); font-size: 13px; }\n.ala-preview { margin-top: 6px; padding: 8px 12px 10px; border-radius: 14px; background: var(--a-surf2); border: 1px dashed var(--a-line);\n  max-height: 260px; overflow: auto; overflow-wrap: anywhere; font-size: 14.5px; line-height: 1.5; }\n.ala-preview::before { content: 'Preview'; display: block; font-size: 11px; font-weight: 800; color: var(--a-mute); letter-spacing: .05em; text-transform: uppercase; margin-bottom: 4px; }\n#ala .ala-preview .markdown { color: var(--a-text); font-size: inherit; }\n#ala .ala-preview img, #ala .ala-preview video { max-width: 100%; height: auto; border-radius: 8px; }\n#ala .ala-preview p { margin: 0 0 .5em; }\n#ala .ala-preview .youtube, #ala .ala-preview lite-youtube { max-width: 100%; }\n#ala { --color-text: 231,238,248; --color-text-light: 141,156,180; --color-foreground: 25,36,57; --color-foreground-grey: 34,48,73; --color-background: 11,18,32; }\n#ala.ala-light { --color-text: 26,37,55; --color-text-light: 102,116,140; --color-foreground: 242,245,250; --color-foreground-grey: 229,234,242; --color-background: 238,242,248; }\n.ala-ta { width: 100%; min-height: 44px; max-height: 40vh; resize: none; border-radius: 14px; border: 1px solid var(--a-line); background: var(--a-surf2);\n  color: var(--a-text); font: inherit; font-size: 15px; padding: 10px 12px; outline: none; }\n.ala-ta:focus { border-color: rgba(var(--a-acc-rgb), .6); }\n.ala-crow { display: flex; gap: 8px; align-items: center; margin-top: 6px; }\n.ala-emo { display: flex; gap: 2px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; flex: 1; }\n.ala-emo button { font-size: 19px; width: 34px; height: 34px; border-radius: 10px; flex: none; }\n.ala-emo button:active { background: var(--a-surf3); }\n.ala-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; margin: 6px 0 4px; }\n.ala-day { background: var(--a-surf); border-radius: 12px; padding: 6px 3px 5px; text-align: center; min-height: 64px; border: 1px solid var(--a-line); }\n.ala-day.today { border-color: rgba(var(--a-acc-rgb), .7); background: rgba(var(--a-acc-rgb), .1); }\n.ala-day > span { font-size: 10.5px; font-weight: 800; color: var(--a-mute); display: block; margin-bottom: 4px; text-transform: uppercase; }\n.ala-day.today > span { color: var(--a-acc); }\n.ala-dc { display: flex; flex-direction: column; align-items: center; gap: 3px; }\n.ala-dc i { width: 30px; height: 42px; border-radius: 6px; background: var(--a-surf3) center/cover; display: block; position: relative; }\n.ala-dc i b { position: absolute; left: -3px; bottom: -3px; background: var(--a-acc); color: #fff; font: 800 9px/14px Overpass, sans-serif; font-style: normal; padding: 0 4px; border-radius: 7px; }\n.ala-dc em { font-style: normal; font-size: 10px; color: var(--a-mute); font-weight: 800; }\n.ala-wc { display: flex; gap: 12px; align-items: center; background: var(--a-surf); border-radius: 16px; padding: 9px; margin-bottom: 8px; border: 1px solid var(--a-line);\n  content-visibility: auto; contain-intrinsic-size: auto 96px; }\n.ala-wc .ala-cover { width: 56px; height: 80px; }\n.ala-wi { flex: 1; min-width: 0; }\n.ala-wt { font-weight: 800; font-size: 14.5px; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }\n.ala-wm { color: var(--a-mute); font-size: 12.5px; font-weight: 700; margin-top: 3px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }\n.ala-tag { height: 20px; padding: 0 8px; border-radius: 10px; font-size: 11px; font-weight: 800; display: inline-flex; align-items: center; background: var(--a-surf3); color: var(--a-text); }\n.ala-tag.new { background: rgba(255,79,121,.16); color: var(--a-heart); }\n.ala-tag.soon { background: rgba(var(--a-acc-rgb), .16); color: var(--a-acc); }\n.ala-tag.ok { background: rgba(76,202,81,.15); color: var(--a-ok); }\n.ala-bar2 { height: 5px; border-radius: 3px; background: var(--a-surf3); margin-top: 7px; overflow: hidden; position: relative; }\n.ala-bar2 i { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(var(--a-acc-rgb), .35); border-radius: 3px; }\n.ala-bar2 b { position: absolute; left: 0; top: 0; bottom: 0; background: var(--a-acc); border-radius: 3px; }\n.ala-plus1 { width: 50px; height: 50px; border-radius: 16px; background: var(--a-acc); color: #fff; font-weight: 900; font-size: 16px; flex: none;\n  box-shadow: 0 5px 14px rgba(var(--a-acc-rgb), .35); touch-action: manipulation; transition: transform .12s; }\n.ala-plus1:active { transform: scale(.88); }\n.ala-plus1.soft { background: var(--a-surf2); color: var(--a-text); box-shadow: none; font-size: 13px; }\n.ala-plus1[disabled] { opacity: .5; }\n.ala-search { display: flex; align-items: center; gap: 8px; background: var(--a-surf2); border-radius: 14px; padding: 0 12px; height: 44px; }\n.ala-search svg { width: 19px; height: 19px; color: var(--a-mute); flex: none; }\n.ala-search input { flex: 1; min-width: 0; background: none; border: 0; outline: none; color: var(--a-text); font: inherit; font-size: 16px; height: 100%; }\n.ala-mr { display: flex; gap: 12px; align-items: center; padding: 8px; border-radius: 14px; background: var(--a-surf); margin-bottom: 7px; border: 1px solid var(--a-line);\n  content-visibility: auto; contain-intrinsic-size: auto 84px; }\n.ala-mr .ala-cover { width: 48px; height: 68px; }\n.ala-mbtns { display: flex; flex-direction: column; gap: 5px; flex: none; }\n.ala-mbtns .ala-btn { height: 30px; padding: 0 11px; font-size: 12px; border-radius: 10px; }\n.ala-stchip { height: 30px; padding: 0 11px; border-radius: 10px; font-size: 12px; font-weight: 800; display: inline-flex; align-items: center; gap: 4px; }\n.ala-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }\n.ala-gi { position: relative; }\n.ala-gi .ala-cover { width: 100%; height: auto; aspect-ratio: 2/3; border-radius: 12px; }\n.ala-gi span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 12px; font-weight: 700; margin-top: 5px; line-height: 1.25; }\n.ala-gi .ala-gst { position: absolute; left: 6px; top: 6px; height: 18px; padding: 0 6px; border-radius: 9px; font-size: 10px; font-weight: 800; line-height: 18px; color: #fff; }\n.ala-ur { display: flex; align-items: center; gap: 11px; padding: 8px 6px; border-radius: 14px; }\n.ala-ur .ala-who { cursor: pointer; }\n.ala-ur + .ala-ur { border-top: 1px solid var(--a-line); border-radius: 0; }\n.ala-nr { display: flex; gap: 11px; align-items: center; padding: 10px; border-radius: 16px; margin-bottom: 6px; background: var(--a-surf); position: relative;\n  content-visibility: auto; contain-intrinsic-size: auto 70px; border: 1px solid var(--a-line); }\n.ala-nr.unread { background: linear-gradient(90deg, rgba(var(--a-acc-rgb), .14), var(--a-surf) 70%); border-color: rgba(var(--a-acc-rgb), .3); }\n.ala-nr.unread::before { content: ''; position: absolute; left: 4px; top: 50%; width: 5px; height: 5px; margin-top: -2.5px; border-radius: 50%; background: var(--a-acc); }\n.ala-nav { position: relative; width: 44px; height: 44px; flex: none; }\n.ala-nav .ala-avatar { width: 44px; height: 44px; }\n.ala-nav .ala-stack { position: absolute; width: 26px; height: 26px; border-radius: 50%; right: -4px; bottom: -4px; background: var(--a-surf3) center/cover; box-shadow: 0 0 0 2px var(--a-surf); }\n.ala-nav .ala-kind { position: absolute; right: -4px; bottom: -4px; width: 20px; height: 20px; border-radius: 50%; display: flex; align-items: center; justify-content: center;\n  color: #fff; box-shadow: 0 0 0 2px var(--a-surf); }\n.ala-nav .ala-kind svg { width: 12px; height: 12px; }\n.ala-nt { flex: 1; min-width: 0; font-size: 13.5px; line-height: 1.35; }\n.ala-nt b { font-weight: 800; }\n.ala-nt .ala-snip { color: var(--a-mute); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 2px; font-size: 12.5px; }\n.ala-nt .ala-time { display: block; margin-top: 2px; }\n.ala-nthumb { width: 44px; height: 58px; border-radius: 8px; flex: none; background: var(--a-surf3) center/cover; }\n.ala-ngroup { color: var(--a-mute); font-weight: 800; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; margin: 14px 6px 7px; }\n.ala-banner { height: 150px; background: var(--a-surf3) center/cover; position: relative; flex: none; }\n.ala-banner::after { content: ''; position: absolute; inset: 0; background: linear-gradient(rgba(0,0,0,.15), transparent 40%, var(--a-bg)); }\n.ala-pbtns { position: absolute; top: max(10px, env(safe-area-inset-top)); left: 12px; right: 12px; display: flex; justify-content: space-between; z-index: 2; }\n.ala-pbtns .ala-ib { background: rgba(0,0,0,.45); color: #fff; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }\n.ala-phead { padding: 0 16px; margin-top: -48px; position: relative; z-index: 1; }\n.ala-bigav { width: 92px; height: 92px; border-radius: 26px; background: var(--a-surf3) center/cover; border: 3px solid var(--a-bg); box-shadow: var(--a-shadow); }\n.ala-prow { display: flex; align-items: flex-end; gap: 12px; }\n.ala-prow .ala-sp { flex: 1; }\n.ala-pname { font-size: 24px; font-weight: 900; margin: 8px 0 2px; letter-spacing: -.01em; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }\n.ala-fy { font-size: 11px; font-weight: 800; background: var(--a-surf2); color: var(--a-mute); padding: 3px 8px; border-radius: 8px; }\n.ala-counts { display: flex; gap: 16px; color: var(--a-mute); font-size: 13.5px; margin: 4px 0 2px; }\n.ala-counts button b { color: var(--a-text); font-weight: 900; margin-right: 3px; }\n.ala-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 14px 0 4px; }\n.ala-stat { background: var(--a-surf); border-radius: 14px; padding: 10px; text-align: center; border: 1px solid var(--a-line); }\n.ala-stat b { display: block; font-size: 19px; font-weight: 900; color: var(--a-acc); }\n.ala-stat span { font-size: 11.5px; color: var(--a-mute); font-weight: 700; }\n.ala-car { display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none; padding: 2px 2px 6px; scroll-snap-type: x proximity; }\n.ala-car::-webkit-scrollbar { display: none; }\n.ala-ci { width: 92px; flex: none; scroll-snap-align: start; }\n.ala-ci .ala-cover { width: 92px; height: 130px; border-radius: 12px; }\n.ala-ci span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 11.5px; font-weight: 700; margin-top: 5px; line-height: 1.25; }\n.ala-ci .ala-cp { position: absolute; left: 6px; right: 6px; bottom: 6px; height: 4px; border-radius: 2px; background: rgba(0,0,0,.5); overflow: hidden; }\n.ala-ci .ala-cp b { position: absolute; left: 0; top: 0; bottom: 0; background: var(--a-acc); }\n.ala-ci .ala-ce { position: absolute; right: 5px; top: 5px; background: rgba(0,0,0,.7); color: #fff; font-size: 10px; font-weight: 800; padding: 1px 6px; border-radius: 7px; }\n.ala-links { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 6px; }\n.ala-link { background: var(--a-surf); border-radius: 14px; padding: 10px 4px 8px; display: flex; flex-direction: column; align-items: center; gap: 5px;\n  font-size: 11px; font-weight: 800; color: var(--a-mute); border: 1px solid var(--a-line); text-align: center; }\n.ala-link svg { width: 22px; height: 22px; color: var(--a-acc); }\n.ala-about { background: var(--a-surf); border-radius: 16px; padding: 12px; border: 1px solid var(--a-line); }\n.ala-sheets { position: fixed; inset: 0; z-index: 2147482500; }\n.ala-back { position: absolute; inset: 0; background: rgba(4,8,16,.55); animation: ala-fade .2s; }\n@keyframes ala-fade { from { opacity: 0; } }\n.ala-sheet { position: absolute; left: 0; right: 0; bottom: 0; max-height: 90vh; max-height: 90dvh; background: var(--a-bg); border-radius: 22px 22px 0 0;\n  box-shadow: 0 -10px 40px rgba(0,0,0,.4); display: flex; flex-direction: column; animation: ala-up .26s cubic-bezier(.2,.8,.2,1);\n  padding-bottom: env(safe-area-inset-bottom); max-width: 640px; margin: 0 auto; }\n@keyframes ala-up { from { transform: translateY(100%); } }\n.ala-grab { width: 40px; height: 5px; border-radius: 3px; background: var(--a-surf3); margin: 8px auto 2px; flex: none; }\n.ala-sbody { overflow-y: auto; padding: 8px 16px 18px; overscroll-behavior: contain; }\n.ala-shead { display: flex; gap: 14px; align-items: flex-end; margin-bottom: 12px; }\n.ala-shead .ala-cover { width: 74px; height: 104px; border-radius: 12px; }\n.ala-stitle { font-size: 18px; font-weight: 900; line-height: 1.25; }\n.ala-pills { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }\n.ala-pill { height: 40px; border-radius: 12px; background: var(--a-surf); border: 1px solid var(--a-line); font-weight: 800; font-size: 13px; color: var(--a-mute); }\n.ala-pill.on { color: #fff; border-color: transparent; }\n.ala-lab { font-size: 12px; font-weight: 800; color: var(--a-mute); text-transform: uppercase; letter-spacing: .05em; margin: 16px 2px 7px; }\n.ala-step { display: flex; align-items: center; gap: 10px; }\n.ala-step button { width: 46px; height: 46px; border-radius: 14px; background: var(--a-surf); border: 1px solid var(--a-line); font-size: 22px; font-weight: 800; }\n.ala-step input { width: 84px; height: 46px; text-align: center; font: inherit; font-size: 20px; font-weight: 900; background: var(--a-surf2); color: var(--a-text);\n  border: 0; border-radius: 14px; outline: none; -moz-appearance: textfield; }\n.ala-step input::-webkit-inner-spin-button { -webkit-appearance: none; }\n.ala-step span { color: var(--a-mute); font-weight: 800; }\n.ala-score { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; }\n.ala-score button { height: 38px; border-radius: 10px; background: var(--a-surf); border: 1px solid var(--a-line); font-weight: 800; font-size: 13px; color: var(--a-mute); }\n.ala-score button.on { background: var(--a-warn); color: #1a1200; border-color: transparent; }\n.ala-sfoot { display: flex; gap: 8px; margin-top: 18px; }\n.ala-sfoot .ala-btn { flex: 1; height: 46px; border-radius: 14px; font-size: 15px; }\n.ala-menu button { width: 100%; height: 50px; display: flex; align-items: center; gap: 12px; padding: 0 6px; font-weight: 700; font-size: 15px; border-radius: 12px; }\n.ala-menu button:active { background: var(--a-surf2); }\n.ala-menu svg { width: 21px; height: 21px; color: var(--a-mute); }\n.ala-set { display: flex; align-items: center; gap: 10px; padding: 11px 2px; border-bottom: 1px solid var(--a-line); }\n.ala-set > div { flex: 1; min-width: 0; }\n.ala-set b { display: block; font-size: 14.5px; }\n.ala-set small { color: var(--a-mute); font-size: 12px; }\n.ala-sw { width: 46px; height: 28px; border-radius: 14px; background: var(--a-surf3); position: relative; flex: none; transition: background .2s; }\n.ala-sw::after { content: ''; position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform .2s; box-shadow: 0 1px 3px rgba(0,0,0,.3); }\n.ala-sw.on { background: var(--a-acc); }\n.ala-sw.on::after { transform: translateX(18px); }\n.ala-opts { display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; }\n.ala-opts button { height: 30px; padding: 0 10px; border-radius: 10px; background: var(--a-surf2); font-size: 12.5px; font-weight: 800; color: var(--a-mute); }\n.ala-opts button.on { background: var(--a-acc); color: #fff; }\n.ala-swatch { width: 28px; height: 28px; border-radius: 50%; border: 3px solid transparent; }\n.ala-swatch.on { border-color: var(--a-text); }\n.ala-toasts { position: fixed; left: 12px; right: 12px; bottom: calc(var(--a-bar) + 14px + env(safe-area-inset-bottom)); z-index: 2147482800;\n  display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }\n.ala-toast { background: #1d2940; color: #fff; padding: 10px 14px; border-radius: 14px; font-weight: 700; font-size: 13.5px; box-shadow: 0 8px 26px rgba(0,0,0,.4);\n  display: flex; align-items: center; gap: 12px; pointer-events: auto; animation: ala-drop .22s ease-out; max-width: 520px; }\n.ala-toast button { color: #7fd0ff; font-weight: 900; }\n.ala-fab { position: fixed; left: 14px; bottom: calc(var(--a-bar) + 14px + env(safe-area-inset-bottom)); z-index: 2147481400; height: 46px; padding: 0 18px 0 14px;\n  border-radius: 23px; background: var(--a-acc); color: #fff; font-weight: 900; font-size: 14px; display: flex; align-items: center; gap: 7px;\n  box-shadow: 0 8px 22px rgba(var(--a-acc-rgb), .45); animation: ala-drop .25s ease-out; }\n.ala-fab svg { width: 20px; height: 20px; }\n.ala-fab.has { background: var(--a-surf); color: var(--a-text); border: 1px solid var(--a-line); box-shadow: var(--a-shadow); }\n.ala-progress { position: sticky; top: 0; }\n.ala-likefloat { position: fixed; left: 12px; right: 12px; bottom: calc(var(--a-bar) + 70px + env(safe-area-inset-bottom)); z-index: 2147482700;\n  max-width: 520px; margin: 0 auto !important; background: var(--a-surf) !important; border: 1px solid rgba(255,79,121,.4); box-shadow: var(--a-shadow); }\n.ala-fab.ala-fab-like { background: #ff4f79; box-shadow: 0 8px 22px rgba(255,79,121,.4); }\n.ala-likeall { display: flex; align-items: center; gap: 10px; background: rgba(255,79,121,.13); color: var(--a-heart); border-radius: 12px; padding: 7px 12px;\n  margin-top: 8px; font-weight: 800; font-size: 13px; }\n.ala-likeall .ala-sp { flex: 1; }\n.ala-likeall button { color: var(--a-text); font-weight: 900; }\n@media (min-width: 700px) {\n  .ala-scroll > .ala-pad, .ala-scroll > .ala-head > * , .ala-scroll > .ala-phead, .ala-scroll > .ala-prof { max-width: 680px; margin-left: auto; margin-right: auto; }\n  .ala-grid { grid-template-columns: repeat(5, 1fr); }\n}\n@media (prefers-reduced-motion: reduce) { #ala *, #ala *::before, #ala *::after { animation: none !important; transition: none !important; } }\n.ala-extras { margin: 2px 0 12px; }\n.ala-xhead { display: flex; align-items: center; gap: 6px; }\n.ala-xhead .ala-xtabs { flex: 1; margin-top: 0; }\n.ala-xtoggle { flex: none; font-size: 12px; font-weight: 800; color: var(--a-mute); padding: 4px 6px; }\n.ala-xcar { margin-top: 8px; }\n.ala-xcar .ala-ci { width: 84px; }\n.ala-xcar .ala-ci .ala-cover { width: 84px; height: 118px; }\n.ala-thr { display: flex; gap: 11px; align-items: center; padding: 10px; border-radius: 16px; background: var(--a-surf); border: 1px solid var(--a-line); margin-bottom: 7px;\n  content-visibility: auto; contain-intrinsic-size: auto 84px; }\n.ala-thr .ala-avatar { width: 38px; height: 38px; }\n.ala-thr .ala-wm .ala-tag { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; line-height: 20px; }\n.ala-thr .ala-time { margin-top: 3px; display: block; }\n.ala-rev { display: block; padding: 12px; border-radius: 16px; margin-bottom: 8px; border: 1px solid var(--a-line); position: relative; overflow: hidden;\n  background: linear-gradient(90deg, var(--a-surf) 45%, rgba(18,27,44,.7)), var(--bn, none) center/cover, var(--a-surf); }\n#ala.ala-light .ala-rev { background: linear-gradient(90deg, var(--a-surf) 45%, rgba(255,255,255,.75)), var(--bn, none) center/cover, var(--a-surf); }\n.ala-rev .ala-snip { color: var(--a-text); font-size: 13.5px; margin: 4px 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }\n.ala-bio { margin-top: 2px; }\n.ala-btn.ala-msg { height: 38px; background: var(--a-surf2); }";
     const MODS = {
-      // ======== dms (AniList DMs 1.7.5, from github.com/YoruCAnime/Anilist) ========
+      // ======== dms (AniList DMs 1.7.8, from github.com/YoruCAnime/Anilist) ========
       dms: function () {
         (function () {
           'use strict';
@@ -53,7 +53,7 @@
           const CACHE_KEEP = 40;       // messages remembered per conversation for instant opening
           const GROUP_GAP = 600;       // seconds: back-to-back messages by the same person closer than this share one name / picture
 
-          const VERSION = '1.7.5'; // the same as @version above
+          const VERSION = '1.7.8'; // the same as @version above
           // YoruC's conversations: on the first start they are added for whoever is IN them (the two people of each),
           // nobody else (AniList doesn't show private messages to others, and the script checks you are one of the two).
           const DEFAULT_THREADS = [1191588367, 1186054861];
@@ -292,6 +292,7 @@
             box.textContent = '';
             const vm = md != null ? mdMount(md) : null;
             const node = vm ? vm.$el : cleanHtml(html);
+            xFixVideos(node);                            // 1.7.7: webm(x.com ...) -> the post's video file
             // In the chat a video is a quiet looping preview that only plays while you can see it (not scrolled away,
             // not minimized), so a long chat never keeps several videos running (a click opens it big with controls).
             node.querySelectorAll('video').forEach(v => {
@@ -1078,12 +1079,13 @@
           // ---- live chat (1.4.0) -------------------------------------------------------------------
           // A private chat can go live: messages travel through Firebase at once (no AniList cooldown), scrambled with a key
           // that only exists inside the private AniList chat itself (one reply holding "dmslive:<key>", hidden here), so
-          // Firebase only ever holds scrambled text under a room name made from that key. Once a day one of the two plugins
-          // copies the live messages into the AniList chat as one reply and deletes them from Firebase.
+          // Firebase only ever holds scrambled text under a room name made from that key. Once the chat has been quiet for
+          // 5 minutes (1.7.6; before: once a day) one of the two plugins copies the live messages into the AniList chat as one
+          // reply and deletes them from Firebase.
           const FB = { key: 'AIzaSyAY7BQxQuq3PiglS475Qj3Oqwv1NOHzCLU', db: 'https://yoru-dms-default-rtdb.europe-west1.firebasedatabase.app' };
           const LIVE_RE = /dmslive:([A-Za-z0-9_-]{43})/;
           const LIVE_CHUNK = 3000, LIVE_MAX = 20000;
-          const liveDay = () => +store.get('adm:testCopyMs', 0) || 24 * 3600e3; // a day between copies (tests shorten it)
+          const liveQuiet = () => +store.get('adm:testCopyMs', 0) || 5 * 60e3; // 1.7.6: copied once nobody wrote for this long (tests shorten it)
           const isKeyMsg = m => !!(m && typeof m.md === 'string' && LIVE_RE.test(m.md));
           // 1.4.3: the daily copy stays in the AniList chat, but in the plugin it is shown as the ordinary live bubbles it came from
           const COPY_RE = /^\s*(?:⚡|&#9889;)\uFE0F?\s*__Live chat__\s*\n+__[^\n]+?__ · /;
@@ -1393,15 +1395,15 @@
           function liveBtn(i) {
             if (!T || !(i.private && i.kind === 'message') || i.locked) return null;
             const has = !!liveKeyRaw(T.id), on = liveOn(T.id);
-            return hb('⚡', !has ? 'Turn on live chat: no waiting between messages; they are copied into this AniList chat once a day'
-              : on ? 'Live chat is on (copied into this AniList chat once a day). Click to send through AniList instead'
+            return hb('⚡', !has ? 'Turn on live chat: no waiting between messages; they are copied into this AniList chat when the chat goes quiet (5 min)'
+              : on ? 'Live chat is on (copied into this AniList chat when the chat goes quiet). Click to send through AniList instead'
                 : 'Live chat is off for you. Click to turn it back on', () => liveToggle(T), { class: 'adm-hb adm-live' + (on ? ' adm-on' : '') });
           }
           function liveHint(t) {
             if (!t || !t.hint || t.hint.classList.contains('adm-bad')) return;
-            t.hint.textContent = liveOn(t.id) ? '⚡ Live · copied to AniList once a day' : (ui.enterSends ? 'Enter sends · Shift+Enter new line' : 'Ctrl+Enter sends');
+            t.hint.textContent = liveOn(t.id) ? '⚡ Live · copied to AniList after 5 quiet minutes' : (ui.enterSends ? 'Enter sends · Shift+Enter new line' : 'Ctrl+Enter sends');
           }
-          // once a day: one plugin claims the copy, posts the live messages as one reply (more parts on the next checks if
+          // once the chat is quiet (1.7.6): one plugin claims the copy, posts the live messages as one reply (more parts on the next checks if
           // they are long) and deletes what it posted from Firebase
           function liveText(msgs) {
             const when = tms => { const d = new Date(tms); return d.toLocaleDateString([], { day: 'numeric', month: 'short' }) + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); };
@@ -1415,11 +1417,11 @@
             let claim = store.get('adm:lcopy:' + id, 0);
             if (!claim) {
               if (!msgs.length) return;
+              const now = Date.now();
+              if (now - msgs.reduce((x, m) => Math.max(x, m.tms), 0) < liveQuiet()) return;   // 1.7.6: still chatting: wait until it is quiet
               const sr = await fbReq('/' + LP + '/' + k.room + '/s');
               const old = sr.ok ? await sr.json() : null;
-              const now = Date.now();
-              if (old && old.at && now - old.at < liveDay()) return;
-              if (!old && now - msgs[0].tms < liveDay()) return; // the first copy: a day after the first live message
+              if (old && old.at && now - old.at < Math.min(60e3, liveQuiet())) return;          // the other plugin has just copied
               const w = await fbReq('/' + LP + '/' + k.room + '/s', 'PUT', { at: now, by: a.uid });
               if (!w.ok) return;
               await liveWait(3000);
@@ -1909,8 +1911,10 @@
             bodyEl.append(t.box);
 
             let draftTimer = 0;
+            let xTimer = 0;
             ta.addEventListener('input', () => {
               grow(t); showPreview(t);
+              clearTimeout(xTimer); xTimer = setTimeout(() => xFixBox(t), 400);   // 1.7.7: webm(x.com link) -> the video file
               clearTimeout(draftTimer);
               draftTimer = setTimeout(() => { if (ta.value.trim()) store.set('adm:draft:' + t.id, ta.value); else store.del('adm:draft:' + t.id); }, 400);
             });
@@ -2169,6 +2173,70 @@
             t.pvTimer = setTimeout(() => { if (T === t) drawPreview(t.preview, t.ta.value, ui.preview); }, 250);
           }
 
+          // ---- 1.7.7: X / Twitter videos. AniList can only play a video FILE, so a post link (x.com/<name>/status/<id>) is
+          // swapped for that post's own video file on video.twimg.com (found through api.fxtwitter.com), which then plays for
+          // everyone on AniList, plugin or not. ----
+          const X_SRC = String.raw`https?:\/\/(?:(?:www|mobile)\.)?(?:x|twitter|fxtwitter|vxtwitter|fixupx|fixvx)\.com\/\w+\/status(?:es)?\/(\d+)(?:\/(?:video|photo)\/(\d))?[^\s)<>"]*`;
+          const X_ONE = new RegExp('^' + X_SRC + '$', 'i');
+          const X_IN_CODE = new RegExp(String.raw`\b(webm|img\d*%?)\(\s*(` + X_SRC + String.raw`)\s*\)`, 'gi');
+          const xAsk = {};
+          function xVideo(link) {
+            const m = X_ONE.exec(String(link).trim()); if (!m) return Promise.resolve('');
+            const key = m[1] + ':' + (m[2] || 1);
+            const saved = store.get('adm:xvid', {});
+            if (saved[key]) return Promise.resolve(saved[key]);
+            if (!xAsk[key]) xAsk[key] = fetch('https://api.fxtwitter.com/status/' + m[1]).then(r => r.ok ? r.json() : null).then(j => {
+              const all = (j && j.tweet && j.tweet.media && j.tweet.media.all) || [];
+              const isVid = x => x && (x.type === 'video' || x.type === 'gif');
+              const v = isVid(all[+m[2] - 1]) ? all[+m[2] - 1] : all.find(isVid);
+              if (!v) return '';
+              const h = f => { const d = /\/(\d+)x(\d+)\//.exec(f.url || ''); return d ? +d[2] : 0; };
+              const mp4 = (v.formats || []).filter(f => f.container === 'mp4' && f.url);
+              // the best file up to 720 lines high: sharp, and not a 10 MB/s file for a chat
+              const pick = mp4.filter(f => h(f) && h(f) <= 720).sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0))[0] || mp4.sort((a, b) => (a.bitrate || 0) - (b.bitrate || 0))[0];
+              const url = (pick && pick.url) || v.url || '';
+              if (url) { const c = store.get('adm:xvid', {}); const ks = Object.keys(c); if (ks.length > 150) ks.slice(0, 50).forEach(k => delete c[k]); c[key] = url; store.set('adm:xvid', c); }
+              return url;
+            }).catch(() => '').then(u => { if (!u) delete xAsk[key]; return u; });
+            return xAsk[key];
+          }
+          // every webm( / img( x.com link ) in a text -> webm(video file); bad = the links that have no video
+          async function xFixText(text) {
+            const found = [...String(text).matchAll(X_IN_CODE)];
+            if (!found.length) return { text, bad: [] };
+            const urls = await Promise.all(found.map(f => xVideo(f[2])));
+            const bad = [];
+            let i = 0;
+            const out = String(text).replace(X_IN_CODE, (all, code, link) => { const u = urls[i++]; if (!u) { bad.push(link); return all; } return 'webm(' + u + ')'; });
+            return { text: out, bad };
+          }
+          // while you type: swap them in the box itself (so the preview shows the real video and you see what is sent)
+          async function xFixBox(t) {
+            const ta = t.ta;
+            if (!ta || !X_IN_CODE.test(ta.value)) return;
+            X_IN_CODE.lastIndex = 0;
+            t.hint.textContent = 'Getting the video from X…'; t.hint.classList.remove('adm-bad');
+            const { bad } = await xFixText(ta.value);   // fetches (and remembers) them
+            let changed = false;
+            for (const f of [...ta.value.matchAll(X_IN_CODE)].reverse()) {
+              const u = await xVideo(f[2]); if (!u) continue;
+              const s0 = ta.selectionStart, e0 = ta.selectionEnd, end = f.index + f[0].length, nw = 'webm(' + u + ')', d = nw.length - f[0].length;
+              ta.setRangeText(nw, f.index, end, 'preserve'); changed = true;
+              const mv = p => p >= end ? p + d : Math.min(p, f.index + nw.length);   // the cursor stays where it was (never a selection)
+              ta.setSelectionRange(mv(s0), mv(e0));
+            }
+            if (changed) { ta.dispatchEvent(new Event('input', { bubbles: true })); flash(t, 'Added the X video - it plays for everyone on AniList'); }
+            if (bad.length) { t.hint.textContent = 'That X post has no video I can find (or X is not answering)'; t.hint.classList.add('adm-bad'); }
+          }
+          // a message (old, or from someone else) that holds webm(x.com ...) shows a broken player: give it the real file
+          function xFixVideos(node) {
+            node.querySelectorAll('video, video source').forEach(v => {
+              const src = v.getAttribute('src') || '';
+              if (!X_ONE.test(src)) return;
+              xVideo(src).then(u => { if (!u) return; v.setAttribute('src', u); const vid = v.closest('video'); if (vid) try { vid.load(); } catch (e) {} });
+            });
+          }
+
           function smartPaste(t, e) {
             if (!ui.smartPaste) return;
             const txt = (e.clipboardData && e.clipboardData.getData('text/plain') || '').trim();
@@ -2176,6 +2244,13 @@
             const before = t.ta.value.slice(0, t.ta.selectionStart);
             if (/[(\[]\s*$/.test(before)) return; // already inside img( ... ) or [text]( ... )
             let code = null;
+            if (X_ONE.test(txt)) {                       // 1.7.7: an X / Twitter post -> its video
+              e.preventDefault();
+              const sep0 = before && !/\s$/.test(before) ? '\n' : '';
+              wrap(t, sep0 + 'webm(', ')', txt);
+              xFixBox(t);
+              return;
+            }
             if (/^https?:\/\/(www\.|m\.)?(youtube\.com\/(watch|shorts|live)|youtu\.be\/)/i.test(txt)) code = 'youtube';
             else if (/\.(mp4|webm)(\?\S*)?$/i.test(txt) || /\/\/(media\d*\.giphy\.com|i\.imgur\.com)\/\S+\.gifv$/i.test(txt)) code = 'webm';
             else if (/\.(gif|png|jpe?g|webp|avif)(\?\S*)?$/i.test(txt) || /^https?:\/\/(media\d*\.tenor\.com|c\.tenor\.com|media\.giphy\.com|i\.giphy\.com|s4\.anilist\.co)\//i.test(txt)) code = 'img';
@@ -2339,7 +2414,7 @@
             row.classList.toggle('adm-mine', !!me && m.uid === me);
             const tm = row.querySelector('.adm-tm');
             tm.textContent = clock(m.t) + (m.origin ? ' · first message' : '') + (m.edited ? ' · edited' : '') + (m.live ? ' ⚡' : '');
-            if (m.live) tm.title = (m.p === 'copy' ? 'Live message (saved in the AniList chat) · ' : 'Live message (copied into the AniList chat once a day) · ') + new Date(m.t * 1000).toLocaleString();
+            if (m.live) tm.title = (m.p === 'copy' ? 'Live message (saved in the AniList chat) · ' : 'Live message (copied into the AniList chat after 5 quiet minutes) · ') + new Date(m.t * 1000).toLocaleString();
             else tm.title = new Date(m.t * 1000).toLocaleString();
             const like = row.querySelector('[data-act="like"]');
             if (like) { like.textContent = m.liked ? '♥' : '♡'; like.title = m.liked ? 'Unlike' : 'Like'; }
@@ -2495,8 +2570,16 @@
 
           async function sendMsg(t) {
             const ta = t.ta;
-            const raw = ta.value;
+            let raw = ta.value;
             if (!raw.trim() || t.sending) return;
+            if (X_IN_CODE.test(raw)) {                   // 1.7.7: an X link inside webm( ): send the real video file
+              X_IN_CODE.lastIndex = 0;
+              t.sending = true;
+              const fx = await xFixText(raw).finally(() => { t.sending = false; });
+              if (ta.value === raw && fx.text !== raw) { ta.value = fx.text; grow(t); showPreview(t); }
+              raw = fx.text;
+              if (fx.bad.length) { t.hint.textContent = 'That X post has no video I can find - take the webm( ) away to send it as a link'; t.hint.classList.add('adm-bad'); return; }
+            }
             if (!token()) { t.hint.textContent = 'Log in to AniList first'; t.hint.classList.add('adm-bad'); return; }
             t.sending = true; t.sendBtn.disabled = true; t.sendBtn.textContent = 'Sending…';
             t.emoji.hidden = true;
@@ -2753,7 +2836,7 @@
         })();
 
       },
-      // ======== previews (AniList Like Previews 1.5.0, from github.com/YoruCAnime/Anilist) ========
+      // ======== previews (AniList Like Previews 1.6.0, from github.com/YoruCAnime/Anilist) ========
       previews: function () {
         (function () {
           'use strict';
@@ -2822,6 +2905,179 @@
             return 'other';
           }
 
+          // ---------- full lists for Messages & mentions / Replies ----------
+          // AniList's page loads 15 notifications at a time, so after a refresh these tabs could only sort the
+          // newest few. They ask AniList for their own list instead (the site's own endpoint and login, like the
+          // DMs script). resetNotificationCount:false = it never marks anything as read.
+          const SERVER_TYPES = {
+            msgs: ['ACTIVITY_MESSAGE', 'ACTIVITY_MENTION', 'THREAD_COMMENT_MENTION'],
+            replies: ['ACTIVITY_REPLY', 'ACTIVITY_REPLY_SUBSCRIBED', 'THREAD_COMMENT_REPLY', 'THREAD_SUBSCRIBED']
+          };
+          const SEEN_KEY = 'alp-seen';
+          const NU = 'user{name avatar{medium}}';
+          const NA = `id type context activityId ${NU} createdAt`;
+          const NT = `id type context commentId thread{id title} ${NU} createdAt`;
+          const NQ = `query($page:Int,$types:[NotificationType]){Page(page:$page,perPage:25){pageInfo{total hasNextPage}
+            notifications(type_in:$types,resetNotificationCount:false){
+            ... on ActivityMessageNotification{${NA}} ... on ActivityMentionNotification{${NA}}
+            ... on ActivityReplyNotification{${NA}} ... on ActivityReplySubscribedNotification{${NA}}
+            ... on ThreadCommentMentionNotification{${NT}} ... on ThreadCommentReplyNotification{${NT}}
+            ... on ThreadCommentSubscribedNotification{${NT}}}}}`;
+          const lists = {};   // tab -> { items, page, more, total, at, busy, failed, newSince }
+
+          function siteToken() {
+            if (window.al_token) return window.al_token;
+            for (const s of document.scripts) {
+              const m = !s.src && s.textContent.match(/al_token\s*=\s*"([^"]+)"/);
+              if (m) return m[1];
+            }
+            return '';
+          }
+          let sitePause = 0;
+          async function siteGql(query, variables) {
+            if (Date.now() < sitePause) throw new Error('slowed down');
+            const r = await fetch('/graphql', {
+              method: 'POST', credentials: 'same-origin',
+              headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'x-csrf-token': siteToken() },
+              body: JSON.stringify({ query, variables })
+            });
+            if (r.status === 429) { sitePause = Date.now() + 1000 * +(r.headers.get('Retry-After') || 60); throw new Error('HTTP 429'); }
+            const j = await r.json();
+            if (!j.data || !j.data.Page) throw new Error((j.errors && j.errors[0] && j.errors[0].message) || 'HTTP ' + r.status);
+            return j.data;
+          }
+
+          let seen = null;   // tab -> createdAt of the newest one you have seen in that tab
+          function getSeen() {
+            if (!seen) { try { seen = JSON.parse(localStorage.getItem(SEEN_KEY) || '{}') || {}; } catch (e) { seen = {}; } }
+            return seen;
+          }
+          function putSeen(k, t) {
+            getSeen()[k] = t;
+            try { localStorage.setItem(SEEN_KEY, JSON.stringify(seen)); } catch (e) { /* ignore */ }
+          }
+
+          // Page 1 is asked again at most once a minute; "Show older" asks for the next page
+          async function fetchList(k, older) {
+            const L = lists[k] || (lists[k] = { items: [], page: 0, more: false, total: 0, at: 0 });
+            if (L.busy || (!older && L.at && Date.now() - L.at < 60000)) return;
+            L.busy = true;
+            const page = older ? L.page + 1 : 1;
+            try {
+              const d = await siteGql(NQ, { page, types: SERVER_TYPES[k] });
+              const got = (d.Page.notifications || []).filter(n => n && n.id);
+              if (older) {
+                const have = new Set(L.items.map(n => n.id));
+                L.items = L.items.concat(got.filter(n => !have.has(n.id)));
+              } else {
+                const fresh = new Set(got.map(n => n.id));
+                const oldest = got.length ? got[got.length - 1].createdAt : 0;
+                // keep the older pages already opened with "Show older"
+                L.items = got.concat(L.items.filter(n => !fresh.has(n.id) && n.createdAt < oldest));
+                if (L.page < 1) L.page = 1;
+                if (getSeen()[k] === undefined && got.length) putSeen(k, got[0].createdAt);  // first run: nothing counts as new
+              }
+              if (older) L.page = page;
+              L.more = older || L.page === 1 ? !!(d.Page.pageInfo && d.Page.pageInfo.hasNextPage) : L.more;
+              L.total = (d.Page.pageInfo && d.Page.pageInfo.total) || 0;
+              L.failed = false;
+            } catch (e) {
+              if (!older) L.failed = true;
+              console.warn('[AniList Like Previews] could not load the', k, 'list:', e && e.message);
+            } finally {
+              L.at = older ? (L.at || Date.now()) : Date.now();
+              L.busy = false;
+              scheduleScan();
+            }
+          }
+          const listReady = k => !!(lists[k] && lists[k].at && !lists[k].failed);
+
+          function ago(sec) {
+            const s = Math.max(0, Date.now() / 1000 - sec);
+            const steps = [[60, 'second'], [3600, 'minute', 60], [86400, 'hour', 3600], [604800, 'day', 86400],
+              [2629800, 'week', 604800], [31557600, 'month', 2629800], [Infinity, 'year', 31557600]];
+            if (s < 45) return 'just now';
+            for (const [lim, name, div] of steps) {
+              if (s < lim && div) { const n = Math.round(s / div); return `${n} ${name}${n === 1 ? '' : 's'} ago`; }
+            }
+            return '';
+          }
+
+          function linkOf(n) {
+            if (n.activityId) return `/activity/${n.activityId}`;
+            if (n.thread && n.thread.id) return n.commentId ? `/forum/thread/${n.thread.id}/comment/${n.commentId}` : `/forum/thread/${n.thread.id}`;
+            return '/notifications';
+          }
+
+          // Opens the link inside AniList (no full page reload) when the site's router is reachable
+          function openInApp(e) {
+            if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+            let router = null;
+            try { router = document.getElementById('app').__vue__.$router; } catch (err) { /* plain link then */ }
+            if (!router) return;
+            e.preventDefault();
+            router.push(e.currentTarget.getAttribute('href')).catch(() => {});
+          }
+
+          function listRow(n, isNew) {
+            const a = document.createElement('a');
+            a.className = 'alp-row' + (isNew ? ' alp-new' : '');
+            a.href = linkOf(n);
+            a.addEventListener('click', openInApp);
+            const av = document.createElement('span');
+            av.className = 'alp-av';
+            const pic = n.user && n.user.avatar && n.user.avatar.medium;
+            if (pic) av.style.backgroundImage = `url("${pic}")`;
+            const det = document.createElement('span');
+            det.className = 'alp-det';
+            const who = document.createElement('b');
+            who.textContent = (n.user && n.user.name) || 'Someone';
+            det.append(who, document.createTextNode(n.context || ''));
+            if (n.thread && n.thread.title) {
+              const th = document.createElement('span');
+              th.className = 'alp-th';
+              th.textContent = n.thread.title;
+              det.appendChild(th);
+            }
+            const t = document.createElement('span');
+            t.className = 'alp-time';
+            t.textContent = ago(n.createdAt);
+            a.append(av, det, t);
+            return a;
+          }
+
+          // Our own list for the two tabs, placed where AniList's (hidden) rows are
+          function renderList(container, after) {
+            let box = container.querySelector(':scope > .alp-list');
+            const k = tab;
+            if (!SERVER_TYPES[k] || !listReady(k)) { box?.remove(); return; }
+            const L = lists[k];
+            if (L.newSince === undefined) {
+              // what counts as new = newer than what you had seen before opening this tab now
+              L.newSince = getSeen()[k] !== undefined ? getSeen()[k] : (L.items[0] ? L.items[0].createdAt : 0);
+            }
+            if (L.items[0] && L.items[0].createdAt > (getSeen()[k] || 0)) putSeen(k, L.items[0].createdAt);
+            if (!box) {
+              box = document.createElement('div');
+              box.className = 'alp-list';
+            }
+            if (after.nextSibling !== box) container.insertBefore(box, after.nextSibling);
+            const sig = [k, L.newSince, L.more, L.busy, Math.floor(Date.now() / 60000), ...L.items.map(n => n.id)].join('|');
+            if (box.dataset.sig === sig) return;
+            box.dataset.sig = sig;
+            box.textContent = '';
+            L.items.forEach(n => box.appendChild(listRow(n, n.createdAt > L.newSince)));
+            if (L.more) {
+              const b = document.createElement('button');
+              b.type = 'button';
+              b.className = 'alp-tab alp-older';
+              b.textContent = L.busy ? 'Loading…' : 'Show older';
+              b.disabled = !!L.busy;
+              b.addEventListener('click', () => { b.textContent = 'Loading…'; b.disabled = true; fetchList(k, true); });
+              box.appendChild(b);
+            }
+          }
+
           // ---------- styles ----------
           const css = `
           .notification:has(> .alp-thumb){position:relative}
@@ -2837,6 +3093,17 @@
           .alp-tab .alp-dot[hidden]{display:none}
           .alp-hint{width:100%;font-size:1.2rem;color:rgb(var(--color-text-light,146,153,161));padding:2px 2px 0}
           .alp-hint[hidden],.alp-strip[hidden]{display:none}
+          .alp-list{display:flex;flex-direction:column;gap:10px;margin-bottom:14px}
+          .alp-row{position:relative;display:flex;align-items:center;gap:14px;min-height:70px;padding-right:14px;border-radius:4px;overflow:hidden;
+            background:rgb(var(--color-foreground,255,255,255));color:rgb(var(--color-text,92,114,138));text-decoration:none;font-size:1.3rem}
+          .alp-row.alp-new::after{content:'';position:absolute;left:0;top:0;bottom:0;width:4px;background:rgb(var(--color-blue,61,180,242))}
+          .alp-av{flex:0 0 70px;align-self:stretch;min-height:70px;background:rgba(var(--color-text-light,146,153,161),.25) center/cover no-repeat}
+          .alp-det{flex:1;min-width:0;padding:10px 0;line-height:1.4}
+          .alp-det b{color:rgb(var(--color-blue,61,180,242));font-weight:600}
+          .alp-th{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:rgb(var(--color-text-light,146,153,161))}
+          .alp-time{flex:0 0 auto;font-size:1.1rem;color:rgb(var(--color-text-light,146,153,161));white-space:nowrap}
+          .alp-older{align-self:center}
+          .alp-older:disabled{cursor:default;opacity:.7}
           .alp-thumb{position:absolute;right:120px;top:8px;bottom:8px;width:46px;z-index:2;
             border-radius:4px;background:rgb(var(--color-background,230,235,240)) center/cover no-repeat;cursor:pointer;
             display:flex;align-items:center;justify-content:center;font-size:24px;box-shadow:0 2px 8px rgba(0,0,0,.35);
@@ -3110,7 +3377,7 @@
             return bar;
           }
 
-          function paintTabs(bar, counts, unread, shown) {
+          function paintTabs(bar, counts, unread, hintText) {
             bar.querySelectorAll('.alp-tab').forEach(b => {
               const k = b.dataset.tab;
               const on = k === tab;
@@ -3121,9 +3388,9 @@
               if (dot.hidden === u) dot.hidden = !u;
             });
             const hint = bar.querySelector('.alp-hint');
-            const empty = tab !== 'all' && shown === 0;
-            if (hint.hidden === empty) hint.hidden = !empty;
-            if (empty) setText(hint, 'None in the notifications loaded so far. Scroll down or use Load More for older ones.');
+            const show = !!hintText;
+            if (hint.hidden === show) hint.hidden = !show;
+            if (show) setText(hint, hintText);
           }
 
           // ---------- main scan ----------
@@ -3143,12 +3410,14 @@
             const counts = { likes: 0, msgs: 0, replies: 0, other: 0 };
             const unread = { likes: 0, msgs: 0, replies: 0, other: 0 };
             let shown = 0;
+            // Messages & mentions / Replies show AniList's full list (our own rows) once it has arrived
+            const fromServer = !!SERVER_TYPES[tab] && listReady(tab);
 
             notifs.forEach(n => {
               const kind = kindOf(n);
               counts[kind]++;
               if (n.classList.contains('unread')) unread[kind]++;
-              const off = tab !== 'all' && kind !== tab;
+              const off = tab !== 'all' && (fromServer || kind !== tab);
               if (n.hasAttribute('data-alp-off') !== off) n.toggleAttribute('data-alp-off', off);
               if (!off) shown++;
 
@@ -3186,8 +3455,30 @@
 
             currentGroups = groups;
             const bar = buildTabs(container);
-            paintTabs(bar, counts, unread, shown);
             buildStrip(container, bar, order, groups);
+            const strip = container.querySelector(':scope > .alp-strip');
+            renderList(container, strip || bar);
+
+            for (const k of Object.keys(SERVER_TYPES)) {
+              fetchList(k);   // at most once a minute
+              if (!listReady(k)) continue;
+              const L = lists[k];
+              counts[k] = L.total > L.items.length ? L.total : L.items.length + (L.more ? '+' : '');
+              const fresh = L.items.some(n => n.createdAt > (getSeen()[k] || 0));
+              unread[k] = k === tab ? 0 : unread[k] + (fresh ? 1 : 0);
+            }
+
+            let hint = '';
+            if (fromServer) {
+              shown = lists[tab].items.length;
+              if (!shown) hint = 'Nothing here yet.';
+            } else if (tab !== 'all' && shown === 0) {
+              hint = 'None in the notifications loaded so far. Scroll down or use Load More for older ones.';
+            }
+            if (SERVER_TYPES[tab] && lists[tab] && lists[tab].failed) {
+              hint = (hint ? hint + ' ' : '') + 'Couldn’t load the full list from AniList, so this shows only the loaded ones.';
+            }
+            paintTabs(bar, counts, unread, hint);
             if (toFetch.length) fetchActivities([...new Set(toFetch)]);
           }
 
@@ -3246,7 +3537,7 @@
           // ---------- watching (light) ----------
           // The DOM is only watched while the notifications page is open in a visible tab.
           // Everywhere else on AniList the script just checks the address once a second.
-          const OURS = '.alp-thumb, .alp-strip, .alp-tabs, .alp-pop-bg';
+          const OURS = '.alp-thumb, .alp-strip, .alp-tabs, .alp-list, .alp-pop-bg';
           function ours(node) {
             const el = node && (node.nodeType === 1 ? node : node.parentElement);
             return !!(el && el.closest(OURS));

@@ -13,8 +13,12 @@ mixed together. This userscript adds tabs to sort them, and shows what people li
 - **Like previews**: a small cover square on every like, and a **What people liked** strip at the top
   (one square per post, with a number when several people liked it). Click a square to see the post and who liked it.
 
-> Works with AniList's own filter on the left (Activity, Forum ...). The tabs sort what AniList has loaded so far:
-> scroll down for older notifications.
+- **Messages & mentions** and **Replies** show your full list, 25 at a time with **Show older** for more, so nothing
+  goes missing after a refresh (AniList's own page only loads 15 notifications at a time). Opening these tabs does
+  not mark anything as read.
+
+> Works with AniList's own filter on the left (Activity, Forum ...). The **Likes** and **Other** tabs sort what
+> AniList has loaded so far: scroll down for older notifications.
 
 ---
 
