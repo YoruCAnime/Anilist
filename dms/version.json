@@ -1,1 +1,1 @@
-{"version": "1.8.3", "notes": "Fix: live chat messages no longer show twice (the copy into AniList is never posted twice; doubles already in a chat show once)"}
+{"version": "1.8.4", "notes": "Fix: the DMs inside AniList App and this script never both run on one page (that posted live chat copies twice)"}

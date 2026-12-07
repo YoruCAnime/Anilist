@@ -2,7 +2,7 @@
 // @name         AniList App
 // @namespace    yoruc.anilist.app
 // @author       YoruC
-// @version      1.4.3
+// @version      1.4.4
 // @description  Turns AniList on your phone into an app: bottom tabs (Home, Watching, Search, Alerts, Me), a fast feed with double-tap likes and Like all, easy follow buttons, +1 episode tracking with this week's airing, one-tap Plan / Watch from search, notifications with pictures, nice profiles. Comes with AniList DMs (live chat), the GIF & Picture Picker, Like Previews and Chat View.
 // @match        https://anilist.co/*
 // @grant        GM_xmlhttpRequest
@@ -23,7 +23,7 @@
 // @downloadURL  https://raw.githubusercontent.com/YoruCAnime/Anilist/refs/heads/main/app/anilist-app.user.js
 // ==/UserScript==
 // AniList App by YoruC. Built from separate files by build.py - edit those, not this file.
-// Inside: AniList DMs 1.7.8, GIF & Picture Picker 1.5.9, Like Previews 1.6.0, Chat View (mobile) 2.9.1.
+// Inside: AniList DMs 1.8.4, GIF & Picture Picker 1.5.9, Like Previews 1.6.0, Chat View (mobile) 2.9.1.
 // If you also have one of those as its own script, the app sees it and leaves that tool to it (no doubles).
 (function () {
   'use strict';
@@ -33,16 +33,19 @@
     // ===== AniList App: the app part. Runs INSIDE AniList's page (its login, its router), put there by the userscript. =====
     'use strict';
     if (window.__alaApp) return;
-    window.__alaApp = "1.4.3";
-    const VERSION = "1.4.3";
+    window.__alaApp = "1.4.4";
+    const VERSION = "1.4.4";
     const CSS = "#ala { --a-bar: 62px; --a-acc: #3db4f2; --a-acc-rgb: 61,180,242; --a-heart: #ff4f79; --a-ok: #4cca51; --a-warn: #f5a524;\n  --a-bg: #0b1220; --a-surf: #121b2c; --a-surf2: #192439; --a-surf3: #223049; --a-line: rgba(255,255,255,.07);\n  --a-text: #e7eef8; --a-mute: #8d9cb4; --a-glass: rgba(14,21,35,.93); --a-shadow: 0 6px 24px rgba(0,0,0,.35);\n  font-family: Overpass, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif; color: var(--a-text);\n  -webkit-tap-highlight-color: transparent; font-size: 14px; line-height: 1.4; }\n#ala.ala-light { --a-bg: #eef2f8; --a-surf: #ffffff; --a-surf2: #f2f5fa; --a-surf3: #e5eaf2; --a-line: rgba(15,35,70,.09);\n  --a-text: #1a2537; --a-mute: #66748c; --a-glass: rgba(255,255,255,.94); --a-shadow: 0 6px 24px rgba(30,50,90,.14); }\n#ala *, #ala *::before, #ala *::after { box-sizing: border-box; }\n:where(#ala) button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }\n:where(#ala) a { color: inherit; text-decoration: none; }\n:where(#ala) img { max-width: 100%; }\n#ala [hidden] { display: none !important; }\nhtml.ala-on body { padding-bottom: calc(var(--ala-bar, 62px) + env(safe-area-inset-bottom)); }\nhtml.ala-on .mobile-nav { display: none !important; }\nhtml.ala-scr-open, html.ala-scr-open body { overflow: hidden !important; overscroll-behavior: none; }\nhtml.ala-on .adm-root { bottom: calc(var(--ala-bar, 62px) + 12px + env(safe-area-inset-bottom)) !important; }\n@media (max-width: 760px) {\n  html.ala-on .adm-panel, html.ala-on .adm-big .adm-panel { top: 10px !important;\n    bottom: max(calc(var(--ala-bar, 62px) + 8px + env(safe-area-inset-bottom)), calc(var(--adm-kb, 0px) + 6px)) !important; }\n}\nhtml.ala-on .acv-fab { bottom: calc(var(--ala-bar, 62px) + 64px) !important; }\n.ala-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2147481500; display: flex; justify-content: space-around; align-items: stretch;\n  height: calc(var(--a-bar) + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom);\n  background: var(--a-glass); -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4);\n  border-top: 1px solid var(--a-line); }\n.ala-tab { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--a-mute);\n  font-size: 10.5px; font-weight: 700; letter-spacing: .02em; position: relative; touch-action: manipulation; }\n.ala-tab svg { width: 24px; height: 24px; transition: transform .18s; }\n.ala-tab.on { color: var(--a-acc); }\n.ala-tab.on svg { transform: translateY(-1px) scale(1.08); }\n.ala-tab:active svg { transform: scale(.88); }\n.ala-tab .ala-av { width: 25px; height: 25px; border-radius: 50%; background: var(--a-surf3) center/cover; border: 2px solid transparent; }\n.ala-tab.on .ala-av { border-color: var(--a-acc); }\n.ala-badge { position: absolute; top: 6px; left: calc(50% + 6px); min-width: 17px; height: 17px; padding: 0 5px; border-radius: 9px;\n  background: var(--a-heart); color: #fff; font-size: 10.5px; font-weight: 800; line-height: 17px; text-align: center;\n  box-shadow: 0 0 0 2px var(--a-bg); }\n.ala-screens { position: fixed; left: 0; right: 0; top: 0; bottom: calc(var(--a-bar) + env(safe-area-inset-bottom)); z-index: 2147481000;\n  background: var(--a-bg); overflow: hidden; }\n.ala-scr { position: absolute; inset: 0; z-index: 0; background: var(--a-bg); display: flex; flex-direction: column; }\n.ala-scr.ala-layer { z-index: 1; }\n.ala-scr.ala-layer { animation: ala-in .22s cubic-bezier(.2,.8,.2,1); box-shadow: -10px 0 30px rgba(0,0,0,.35); }\n@keyframes ala-in { from { transform: translateX(40%); opacity: .4; } to { transform: none; opacity: 1; } }\n.ala-scroll { flex: 1; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; position: relative; }\n.ala-head { position: sticky; top: 0; z-index: 5; background: var(--a-glass); -webkit-backdrop-filter: blur(16px) saturate(1.4);\n  backdrop-filter: blur(16px) saturate(1.4); border-bottom: 1px solid var(--a-line); padding: 10px 14px 8px; padding-top: max(10px, env(safe-area-inset-top)); }\n.ala-hrow { display: flex; align-items: center; gap: 10px; min-height: 36px; }\n.ala-title { font-size: 21px; font-weight: 800; letter-spacing: -.01em; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\n.ala-ib { width: 36px; height: 36px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; flex: none;\n  background: var(--a-surf2); color: var(--a-text); touch-action: manipulation; transition: transform .12s; }\n.ala-ib:active { transform: scale(.9); }\n.ala-ib svg { width: 19px; height: 19px; }\n.ala-ib.ala-acc { background: var(--a-acc); color: #fff; }\n.ala-seg { display: flex; background: var(--a-surf2); border-radius: 12px; padding: 3px; gap: 2px; margin-top: 9px; }\n.ala-seg button { flex: 1; height: 32px; border-radius: 9px; font-weight: 700; font-size: 13.5px; color: var(--a-mute); transition: background .15s, color .15s; }\n.ala-seg button.on { background: var(--a-surf); color: var(--a-text); box-shadow: 0 1px 4px rgba(0,0,0,.18); }\n#ala.ala-light .ala-seg button.on { background: #fff; }\n.ala-chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin-top: 8px; padding-bottom: 1px; }\n.ala-chips::-webkit-scrollbar { display: none; }\n.ala-chip { flex: none; height: 28px; padding: 0 12px; border-radius: 14px; background: var(--a-surf2); color: var(--a-mute); font-size: 12.5px; font-weight: 700; }\n.ala-chip.on { background: rgba(var(--a-acc-rgb), .18); color: var(--a-acc); }\n.ala-pad { padding: 10px 10px 24px; }\n.ala-empty { text-align: center; color: var(--a-mute); padding: 40px 24px; font-size: 14px; }\n.ala-empty b { display: block; color: var(--a-text); font-size: 16px; margin-bottom: 6px; }\n.ala-btn { height: 38px; padding: 0 16px; border-radius: 12px; background: var(--a-surf2); font-weight: 700; font-size: 13.5px;\n  display: inline-flex; align-items: center; justify-content: center; gap: 6px; touch-action: manipulation; transition: transform .12s, filter .12s; }\n.ala-btn:active { transform: scale(.96); }\n.ala-btn.ala-pri { background: var(--a-acc); color: #fff; }\n.ala-btn.ala-ghost { background: transparent; border: 1px solid var(--a-line); }\n.ala-btn.ala-danger { color: #ff6b81; }\n.ala-btn[disabled] { opacity: .5; }\n.ala-btn svg { width: 17px; height: 17px; }\n.ala-sec { margin: 18px 4px 8px; display: flex; align-items: baseline; gap: 8px; }\n.ala-sec h3 { margin: 0; font-size: 15.5px; font-weight: 800; flex: 1; }\n.ala-sec small { color: var(--a-mute); font-weight: 700; font-size: 12px; }\n.ala-spin { width: 26px; height: 26px; margin: 26px auto; border-radius: 50%; border: 3px solid var(--a-surf3); border-top-color: var(--a-acc); animation: ala-rot .8s linear infinite; }\n@keyframes ala-rot { to { transform: rotate(360deg); } }\n.ala-more { height: 1px; }\n.ala-ptr { position: absolute; left: 50%; top: 6px; width: 34px; height: 34px; margin-left: -17px; border-radius: 50%; background: var(--a-surf);\n  box-shadow: var(--a-shadow); display: flex; align-items: center; justify-content: center; color: var(--a-acc); z-index: 6;\n  transform: translateY(-60px); pointer-events: none; }\n.ala-ptr svg { width: 18px; height: 18px; }\n.ala-ptr.go svg { animation: ala-rot .7s linear infinite; }\n.ala-newpill { position: sticky; top: 112px; z-index: 4; display: flex; justify-content: center; height: 0; overflow: visible; }\n.ala-newpill button { height: 32px; padding: 0 14px; border-radius: 16px; background: var(--a-acc); color: #fff; font-weight: 800; font-size: 12.5px;\n  box-shadow: 0 6px 18px rgba(var(--a-acc-rgb), .45); animation: ala-drop .25s ease-out; }\n@keyframes ala-drop { from { transform: translateY(-14px); opacity: 0; } }\n.ala-card { background: var(--a-surf); border-radius: 18px; margin: 0 0 10px; padding: 12px 12px 6px; position: relative;\n  content-visibility: auto; contain-intrinsic-size: auto 170px; touch-action: manipulation; border: 1px solid var(--a-line); }\n.ala-card.ala-pinned { border-color: rgba(var(--a-acc-rgb), .45); }\n.ala-ch { display: flex; align-items: center; gap: 10px; }\n.ala-avatar { display: block; width: 40px; height: 40px; border-radius: 50%; flex: none; background: var(--a-surf3) center/cover; }\n.ala-who { flex: 1; min-width: 0; line-height: 1.25; }\n.ala-name { font-weight: 800; font-size: 14.5px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\n.ala-time { color: var(--a-mute); font-size: 12px; font-weight: 600; }\n.ala-follow { height: 28px; padding: 0 12px; border-radius: 14px; background: rgba(var(--a-acc-rgb), .16); color: var(--a-acc);\n  font-weight: 800; font-size: 12px; flex: none; transition: background .15s, color .15s; touch-action: manipulation; }\n.ala-follow.on { background: var(--a-surf2); color: var(--a-mute); }\n.ala-follow.big { height: 38px; padding: 0 22px; border-radius: 12px; font-size: 14px; background: var(--a-acc); color: #fff; }\n.ala-follow.big.on { background: var(--a-surf2); color: var(--a-text); }\n.ala-body { margin: 9px 0 4px; overflow-wrap: anywhere; }\n.ala-text { position: relative; max-height: 440px; overflow: hidden; font-size: 14.5px; line-height: 1.5; }\n.ala-text.open { max-height: none; }\n.ala-text.over:not(.open)::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 70px; background: linear-gradient(transparent, var(--a-surf)); pointer-events: none; }\n.ala-readmore { color: var(--a-acc); font-weight: 800; font-size: 13px; padding: 4px 0; display: none; }\n.ala-text.over + .ala-readmore { display: inline-block; }\n.ala-text.open + .ala-readmore { display: none; }\n.ala-old p { margin: 0 0 .55em; }\n.ala-old p:last-child { margin-bottom: 0; }\n.ala-old img, .ala-old video { max-width: 100%; height: auto; border-radius: 10px; vertical-align: middle; }\n.ala-old video { background: #000; }\n.ala-old a { color: var(--a-acc); }\n.ala-old h1, .ala-old h2, .ala-old h3, .ala-old h4, .ala-old h5 { margin: .3em 0 .4em; line-height: 1.25; }\n.ala-old h1 { font-size: 20px; } .ala-old h2 { font-size: 18px; } .ala-old h3, .ala-old h4, .ala-old h5 { font-size: 16px; }\n.ala-old blockquote { margin: .4em 0; padding: 4px 12px; border-left: 3px solid rgba(var(--a-acc-rgb), .6); background: var(--a-surf2); border-radius: 0 10px 10px 0; }\n.ala-old pre, .ala-old code { background: var(--a-surf2); border-radius: 6px; font-size: 12.5px; padding: 1px 5px; white-space: pre-wrap; }\n.ala-old hr { border: 0; border-top: 1px solid var(--a-line); }\n.ala-old center, .ala-old .center { display: block; text-align: center; }\n.ala-old ul, .ala-old ol { padding-left: 1.3em; margin: .3em 0; }\n#ala .ala-native .markdown { color: var(--a-text); font-size: inherit; word-break: break-word; }\n#ala .ala-native img, #ala .ala-native video { max-width: 100%; height: auto; }\n#ala .ala-native .youtube, #ala .ala-native lite-youtube, #ala .ala-native iframe { max-width: 100%; }\n#ala .ala-native .markdown a { color: rgb(var(--color-blue, 61,180,242)); }\n.ala-spoiler { background: var(--a-surf3); border-radius: 8px; padding: 2px 8px; cursor: pointer; display: inline-block; }\n.ala-spoiler:not(.open) > * { display: none; }\n.ala-spoiler:not(.open)::before { content: 'Spoiler, tap to see'; font-size: 12.5px; font-weight: 800; color: var(--a-mute); }\n.ala-spoiler.open { background: transparent; padding: 0; display: block; }\n.ala-yt { display: block; position: relative; border-radius: 12px; overflow: hidden; max-width: 420px; aspect-ratio: 16/9; background: #000 center/cover; margin: 4px 0; }\n.ala-yt::after { content: ''; position: absolute; left: 50%; top: 50%; width: 58px; height: 40px; margin: -20px 0 0 -29px; border-radius: 12px;\n  background: rgba(230,30,30,.92) url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='white' d='M9 7v10l8-5z'/%3E%3C/svg%3E\") center/26px no-repeat; }\n.ala-list { display: flex; gap: 12px; align-items: center; padding: 8px; margin: 2px -4px 2px; border-radius: 14px;\n  background: linear-gradient(90deg, rgba(var(--m-rgb, 61,180,242), .16), transparent 75%); }\n.ala-cover { width: 54px; height: 76px; border-radius: 9px; flex: none; background: var(--a-surf3) center/cover; position: relative; box-shadow: 0 3px 10px rgba(0,0,0,.25); }\n.ala-cover .ala-plus { position: absolute; right: -6px; bottom: -6px; width: 24px; height: 24px; border-radius: 50%; background: var(--a-acc); color: #fff;\n  display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 2px var(--a-surf); }\n.ala-cover .ala-plus svg { width: 14px; height: 14px; }\n.ala-ltxt { flex: 1; min-width: 0; font-size: 14px; }\n.ala-ltxt b { font-weight: 800; color: var(--a-text); }\n.ala-ltxt .ala-st { color: var(--a-mute); font-weight: 600; }\n.ala-cf { display: flex; align-items: center; gap: 2px; margin-top: 4px; }\n.ala-act { height: 36px; min-width: 44px; padding: 0 10px; border-radius: 18px; display: inline-flex; align-items: center; gap: 6px; color: var(--a-mute);\n  font-weight: 800; font-size: 13px; touch-action: manipulation; transition: background .15s, color .15s; }\n.ala-act:active { background: var(--a-surf2); }\n.ala-act svg { width: 20px; height: 20px; }\n.ala-act.liked { color: var(--a-heart); }\n.ala-act.liked svg { animation: ala-pop .35s; }\n@keyframes ala-pop { 40% { transform: scale(1.35); } }\n.ala-sp { flex: 1; }\n.ala-burst { position: absolute; width: 90px; height: 90px; margin: -45px 0 0 -45px; pointer-events: none; color: var(--a-heart); z-index: 3;\n  animation: ala-burst .7s ease-out forwards; filter: drop-shadow(0 4px 12px rgba(255,79,121,.55)); }\n@keyframes ala-burst { 0% { transform: scale(.2); opacity: 0; } 20% { transform: scale(1.1); opacity: 1; } 40% { transform: scale(.95); } 100% { transform: scale(1.25) translateY(-20px); opacity: 0; } }\n.ala-replies { border-top: 1px solid var(--a-line); margin: 6px -12px 0; padding: 8px 12px 10px; }\n.ala-reply { display: flex; gap: 9px; padding: 7px 0; }\n.ala-reply .ala-avatar { width: 30px; height: 30px; }\n.ala-rb { flex: 1; min-width: 0; background: var(--a-surf2); border-radius: 4px 14px 14px 14px; padding: 7px 10px 6px; }\n.ala-rb .ala-name { font-size: 13px; display: inline; }\n.ala-rb .ala-time { margin-left: 6px; }\n.ala-rb .ala-md { font-size: 14px; margin-top: 2px; }\n.ala-rlike { align-self: center; color: var(--a-mute); font-size: 11.5px; font-weight: 800; display: flex; flex-direction: column; align-items: center; min-width: 30px; }\n.ala-rlike svg { width: 17px; height: 17px; }\n.ala-rlike.liked { color: var(--a-heart); }\n.ala-compose { margin-top: 8px; }\n#ala .ala-compose .markdown-editor { display: flex; gap: 5px; align-items: center; min-height: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;\n  background: none; border: 0; padding: 0 0 7px; margin: 0; box-shadow: none; grid-template-columns: none; }\n#ala .ala-compose .markdown-editor::-webkit-scrollbar { display: none; }\n#ala .ala-tb { flex: none; height: 32px; min-width: 34px; padding: 0 9px; border-radius: 9px; background: var(--a-surf2); color: var(--a-text);\n  font-size: 13px; font-weight: 800; line-height: 1; touch-action: manipulation; border: 1px solid var(--a-line); }\n#ala .ala-tb:active { background: var(--a-surf3); transform: scale(.94); }\n#ala .ala-tb.ala-pvb { font-family: \"Segoe UI Emoji\", \"Noto Color Emoji\", sans-serif; opacity: .55; }\n#ala .ala-tb.ala-pvb.on { opacity: 1; background: rgba(var(--a-acc-rgb), .18); border-color: rgba(var(--a-acc-rgb), .45); }\n#ala .ala-compose .markdown-editor > .gp-btn { order: -1; flex: none; height: 32px; min-width: 42px; padding: 0 8px; border-radius: 9px; display: inline-flex;\n  align-items: center; justify-content: center; color: var(--a-acc); border: 1.5px solid currentColor; background: rgba(var(--a-acc-rgb), .1); font-size: 13px; }\n.ala-preview { margin-top: 6px; padding: 8px 12px 10px; border-radius: 14px; background: var(--a-surf2); border: 1px dashed var(--a-line);\n  max-height: 260px; overflow: auto; overflow-wrap: anywhere; font-size: 14.5px; line-height: 1.5; }\n.ala-preview::before { content: 'Preview'; display: block; font-size: 11px; font-weight: 800; color: var(--a-mute); letter-spacing: .05em; text-transform: uppercase; margin-bottom: 4px; }\n#ala .ala-preview .markdown { color: var(--a-text); font-size: inherit; }\n#ala .ala-preview img, #ala .ala-preview video { max-width: 100%; height: auto; border-radius: 8px; }\n#ala .ala-preview p { margin: 0 0 .5em; }\n#ala .ala-preview .youtube, #ala .ala-preview lite-youtube { max-width: 100%; }\n#ala { --color-text: 231,238,248; --color-text-light: 141,156,180; --color-foreground: 25,36,57; --color-foreground-grey: 34,48,73; --color-background: 11,18,32; }\n#ala.ala-light { --color-text: 26,37,55; --color-text-light: 102,116,140; --color-foreground: 242,245,250; --color-foreground-grey: 229,234,242; --color-background: 238,242,248; }\n.ala-ta { width: 100%; min-height: 44px; max-height: 40vh; resize: none; border-radius: 14px; border: 1px solid var(--a-line); background: var(--a-surf2);\n  color: var(--a-text); font: inherit; font-size: 15px; padding: 10px 12px; outline: none; }\n.ala-ta:focus { border-color: rgba(var(--a-acc-rgb), .6); }\n.ala-crow { display: flex; gap: 8px; align-items: center; margin-top: 6px; }\n.ala-emo { display: flex; gap: 2px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; flex: 1; }\n.ala-emo button { font-size: 19px; width: 34px; height: 34px; border-radius: 10px; flex: none; }\n.ala-emo button:active { background: var(--a-surf3); }\n.ala-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; margin: 6px 0 4px; }\n.ala-day { background: var(--a-surf); border-radius: 12px; padding: 6px 3px 5px; text-align: center; min-height: 64px; border: 1px solid var(--a-line); }\n.ala-day.today { border-color: rgba(var(--a-acc-rgb), .7); background: rgba(var(--a-acc-rgb), .1); }\n.ala-day > span { font-size: 10.5px; font-weight: 800; color: var(--a-mute); display: block; margin-bottom: 4px; text-transform: uppercase; }\n.ala-day.today > span { color: var(--a-acc); }\n.ala-dc { display: flex; flex-direction: column; align-items: center; gap: 3px; }\n.ala-dc i { width: 30px; height: 42px; border-radius: 6px; background: var(--a-surf3) center/cover; display: block; position: relative; }\n.ala-dc i b { position: absolute; left: -3px; bottom: -3px; background: var(--a-acc); color: #fff; font: 800 9px/14px Overpass, sans-serif; font-style: normal; padding: 0 4px; border-radius: 7px; }\n.ala-dc em { font-style: normal; font-size: 10px; color: var(--a-mute); font-weight: 800; }\n.ala-wc { display: flex; gap: 12px; align-items: center; background: var(--a-surf); border-radius: 16px; padding: 9px; margin-bottom: 8px; border: 1px solid var(--a-line);\n  content-visibility: auto; contain-intrinsic-size: auto 96px; }\n.ala-wc .ala-cover { width: 56px; height: 80px; }\n.ala-wi { flex: 1; min-width: 0; }\n.ala-wt { font-weight: 800; font-size: 14.5px; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }\n.ala-wm { color: var(--a-mute); font-size: 12.5px; font-weight: 700; margin-top: 3px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }\n.ala-tag { height: 20px; padding: 0 8px; border-radius: 10px; font-size: 11px; font-weight: 800; display: inline-flex; align-items: center; background: var(--a-surf3); color: var(--a-text); }\n.ala-tag.new { background: rgba(255,79,121,.16); color: var(--a-heart); }\n.ala-tag.soon { background: rgba(var(--a-acc-rgb), .16); color: var(--a-acc); }\n.ala-tag.ok { background: rgba(76,202,81,.15); color: var(--a-ok); }\n.ala-bar2 { height: 5px; border-radius: 3px; background: var(--a-surf3); margin-top: 7px; overflow: hidden; position: relative; }\n.ala-bar2 i { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(var(--a-acc-rgb), .35); border-radius: 3px; }\n.ala-bar2 b { position: absolute; left: 0; top: 0; bottom: 0; background: var(--a-acc); border-radius: 3px; }\n.ala-plus1 { width: 50px; height: 50px; border-radius: 16px; background: var(--a-acc); color: #fff; font-weight: 900; font-size: 16px; flex: none;\n  box-shadow: 0 5px 14px rgba(var(--a-acc-rgb), .35); touch-action: manipulation; transition: transform .12s; }\n.ala-plus1:active { transform: scale(.88); }\n.ala-plus1.soft { background: var(--a-surf2); color: var(--a-text); box-shadow: none; font-size: 13px; }\n.ala-plus1[disabled] { opacity: .5; }\n.ala-search { display: flex; align-items: center; gap: 8px; background: var(--a-surf2); border-radius: 14px; padding: 0 12px; height: 44px; }\n.ala-search svg { width: 19px; height: 19px; color: var(--a-mute); flex: none; }\n.ala-search input { flex: 1; min-width: 0; background: none; border: 0; outline: none; color: var(--a-text); font: inherit; font-size: 16px; height: 100%; }\n.ala-mr { display: flex; gap: 12px; align-items: center; padding: 8px; border-radius: 14px; background: var(--a-surf); margin-bottom: 7px; border: 1px solid var(--a-line);\n  content-visibility: auto; contain-intrinsic-size: auto 84px; }\n.ala-mr .ala-cover { width: 48px; height: 68px; }\n.ala-mbtns { display: flex; flex-direction: column; gap: 5px; flex: none; }\n.ala-mbtns .ala-btn { height: 30px; padding: 0 11px; font-size: 12px; border-radius: 10px; }\n.ala-stchip { height: 30px; padding: 0 11px; border-radius: 10px; font-size: 12px; font-weight: 800; display: inline-flex; align-items: center; gap: 4px; }\n.ala-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }\n.ala-gi { position: relative; }\n.ala-gi .ala-cover { width: 100%; height: auto; aspect-ratio: 2/3; border-radius: 12px; }\n.ala-gi span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 12px; font-weight: 700; margin-top: 5px; line-height: 1.25; }\n.ala-gi .ala-gst { position: absolute; left: 6px; top: 6px; height: 18px; padding: 0 6px; border-radius: 9px; font-size: 10px; font-weight: 800; line-height: 18px; color: #fff; }\n.ala-ur { display: flex; align-items: center; gap: 11px; padding: 8px 6px; border-radius: 14px; }\n.ala-ur .ala-who { cursor: pointer; }\n.ala-ur + .ala-ur { border-top: 1px solid var(--a-line); border-radius: 0; }\n.ala-nr { display: flex; gap: 11px; align-items: center; padding: 10px; border-radius: 16px; margin-bottom: 6px; background: var(--a-surf); position: relative;\n  content-visibility: auto; contain-intrinsic-size: auto 70px; border: 1px solid var(--a-line); }\n.ala-nr.unread { background: linear-gradient(90deg, rgba(var(--a-acc-rgb), .14), var(--a-surf) 70%); border-color: rgba(var(--a-acc-rgb), .3); }\n.ala-nr.unread::before { content: ''; position: absolute; left: 4px; top: 50%; width: 5px; height: 5px; margin-top: -2.5px; border-radius: 50%; background: var(--a-acc); }\n.ala-nav { position: relative; width: 44px; height: 44px; flex: none; }\n.ala-nav .ala-avatar { width: 44px; height: 44px; }\n.ala-nav .ala-stack { position: absolute; width: 26px; height: 26px; border-radius: 50%; right: -4px; bottom: -4px; background: var(--a-surf3) center/cover; box-shadow: 0 0 0 2px var(--a-surf); }\n.ala-nav .ala-kind { position: absolute; right: -4px; bottom: -4px; width: 20px; height: 20px; border-radius: 50%; display: flex; align-items: center; justify-content: center;\n  color: #fff; box-shadow: 0 0 0 2px var(--a-surf); }\n.ala-nav .ala-kind svg { width: 12px; height: 12px; }\n.ala-nt { flex: 1; min-width: 0; font-size: 13.5px; line-height: 1.35; }\n.ala-nt b { font-weight: 800; }\n.ala-nt .ala-snip { color: var(--a-mute); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 2px; font-size: 12.5px; }\n.ala-nt .ala-time { display: block; margin-top: 2px; }\n.ala-nthumb { width: 44px; height: 58px; border-radius: 8px; flex: none; background: var(--a-surf3) center/cover; }\n.ala-ngroup { color: var(--a-mute); font-weight: 800; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; margin: 14px 6px 7px; }\n.ala-banner { height: 150px; background: var(--a-surf3) center/cover; position: relative; flex: none; }\n.ala-banner::after { content: ''; position: absolute; inset: 0; background: linear-gradient(rgba(0,0,0,.15), transparent 40%, var(--a-bg)); }\n.ala-pbtns { position: absolute; top: max(10px, env(safe-area-inset-top)); left: 12px; right: 12px; display: flex; justify-content: space-between; z-index: 2; }\n.ala-pbtns .ala-ib { background: rgba(0,0,0,.45); color: #fff; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }\n.ala-phead { padding: 0 16px; margin-top: -48px; position: relative; z-index: 1; }\n.ala-bigav { width: 92px; height: 92px; border-radius: 26px; background: var(--a-surf3) center/cover; border: 3px solid var(--a-bg); box-shadow: var(--a-shadow); }\n.ala-prow { display: flex; align-items: flex-end; gap: 12px; }\n.ala-prow .ala-sp { flex: 1; }\n.ala-pname { font-size: 24px; font-weight: 900; margin: 8px 0 2px; letter-spacing: -.01em; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }\n.ala-fy { font-size: 11px; font-weight: 800; background: var(--a-surf2); color: var(--a-mute); padding: 3px 8px; border-radius: 8px; }\n.ala-counts { display: flex; gap: 16px; color: var(--a-mute); font-size: 13.5px; margin: 4px 0 2px; }\n.ala-counts button b { color: var(--a-text); font-weight: 900; margin-right: 3px; }\n.ala-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 14px 0 4px; }\n.ala-stat { background: var(--a-surf); border-radius: 14px; padding: 10px; text-align: center; border: 1px solid var(--a-line); }\n.ala-stat b { display: block; font-size: 19px; font-weight: 900; color: var(--a-acc); }\n.ala-stat span { font-size: 11.5px; color: var(--a-mute); font-weight: 700; }\n.ala-car { display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none; padding: 2px 2px 6px; scroll-snap-type: x proximity; }\n.ala-car::-webkit-scrollbar { display: none; }\n.ala-ci { width: 92px; flex: none; scroll-snap-align: start; }\n.ala-ci .ala-cover { width: 92px; height: 130px; border-radius: 12px; }\n.ala-ci span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 11.5px; font-weight: 700; margin-top: 5px; line-height: 1.25; }\n.ala-ci .ala-cp { position: absolute; left: 6px; right: 6px; bottom: 6px; height: 4px; border-radius: 2px; background: rgba(0,0,0,.5); overflow: hidden; }\n.ala-ci .ala-cp b { position: absolute; left: 0; top: 0; bottom: 0; background: var(--a-acc); }\n.ala-ci .ala-ce { position: absolute; right: 5px; top: 5px; background: rgba(0,0,0,.7); color: #fff; font-size: 10px; font-weight: 800; padding: 1px 6px; border-radius: 7px; }\n.ala-links { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 6px; }\n.ala-link { background: var(--a-surf); border-radius: 14px; padding: 10px 4px 8px; display: flex; flex-direction: column; align-items: center; gap: 5px;\n  font-size: 11px; font-weight: 800; color: var(--a-mute); border: 1px solid var(--a-line); text-align: center; }\n.ala-link svg { width: 22px; height: 22px; color: var(--a-acc); }\n.ala-about { background: var(--a-surf); border-radius: 16px; padding: 12px; border: 1px solid var(--a-line); }\n.ala-sheets { position: fixed; inset: 0; z-index: 2147482500; }\n.ala-back { position: absolute; inset: 0; background: rgba(4,8,16,.55); animation: ala-fade .2s; }\n@keyframes ala-fade { from { opacity: 0; } }\n.ala-sheet { position: absolute; left: 0; right: 0; bottom: 0; max-height: 90vh; max-height: 90dvh; background: var(--a-bg); border-radius: 22px 22px 0 0;\n  box-shadow: 0 -10px 40px rgba(0,0,0,.4); display: flex; flex-direction: column; animation: ala-up .26s cubic-bezier(.2,.8,.2,1);\n  padding-bottom: env(safe-area-inset-bottom); max-width: 640px; margin: 0 auto; }\n@keyframes ala-up { from { transform: translateY(100%); } }\n.ala-grab { width: 40px; height: 5px; border-radius: 3px; background: var(--a-surf3); margin: 8px auto 2px; flex: none; }\n.ala-sbody { overflow-y: auto; padding: 8px 16px 18px; overscroll-behavior: contain; }\n.ala-shead { display: flex; gap: 14px; align-items: flex-end; margin-bottom: 12px; }\n.ala-shead .ala-cover { width: 74px; height: 104px; border-radius: 12px; }\n.ala-stitle { font-size: 18px; font-weight: 900; line-height: 1.25; }\n.ala-pills { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }\n.ala-pill { height: 40px; border-radius: 12px; background: var(--a-surf); border: 1px solid var(--a-line); font-weight: 800; font-size: 13px; color: var(--a-mute); }\n.ala-pill.on { color: #fff; border-color: transparent; }\n.ala-lab { font-size: 12px; font-weight: 800; color: var(--a-mute); text-transform: uppercase; letter-spacing: .05em; margin: 16px 2px 7px; }\n.ala-step { display: flex; align-items: center; gap: 10px; }\n.ala-step button { width: 46px; height: 46px; border-radius: 14px; background: var(--a-surf); border: 1px solid var(--a-line); font-size: 22px; font-weight: 800; }\n.ala-step input { width: 84px; height: 46px; text-align: center; font: inherit; font-size: 20px; font-weight: 900; background: var(--a-surf2); color: var(--a-text);\n  border: 0; border-radius: 14px; outline: none; -moz-appearance: textfield; }\n.ala-step input::-webkit-inner-spin-button { -webkit-appearance: none; }\n.ala-step span { color: var(--a-mute); font-weight: 800; }\n.ala-score { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; }\n.ala-score button { height: 38px; border-radius: 10px; background: var(--a-surf); border: 1px solid var(--a-line); font-weight: 800; font-size: 13px; color: var(--a-mute); }\n.ala-score button.on { background: var(--a-warn); color: #1a1200; border-color: transparent; }\n.ala-sfoot { display: flex; gap: 8px; margin-top: 18px; }\n.ala-sfoot .ala-btn { flex: 1; height: 46px; border-radius: 14px; font-size: 15px; }\n.ala-menu button { width: 100%; height: 50px; display: flex; align-items: center; gap: 12px; padding: 0 6px; font-weight: 700; font-size: 15px; border-radius: 12px; }\n.ala-menu button:active { background: var(--a-surf2); }\n.ala-menu svg { width: 21px; height: 21px; color: var(--a-mute); }\n.ala-set { display: flex; align-items: center; gap: 10px; padding: 11px 2px; border-bottom: 1px solid var(--a-line); }\n.ala-set > div { flex: 1; min-width: 0; }\n.ala-set b { display: block; font-size: 14.5px; }\n.ala-set small { color: var(--a-mute); font-size: 12px; }\n.ala-sw { width: 46px; height: 28px; border-radius: 14px; background: var(--a-surf3); position: relative; flex: none; transition: background .2s; }\n.ala-sw::after { content: ''; position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform .2s; box-shadow: 0 1px 3px rgba(0,0,0,.3); }\n.ala-sw.on { background: var(--a-acc); }\n.ala-sw.on::after { transform: translateX(18px); }\n.ala-opts { display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; }\n.ala-opts button { height: 30px; padding: 0 10px; border-radius: 10px; background: var(--a-surf2); font-size: 12.5px; font-weight: 800; color: var(--a-mute); }\n.ala-opts button.on { background: var(--a-acc); color: #fff; }\n.ala-swatch { width: 28px; height: 28px; border-radius: 50%; border: 3px solid transparent; }\n.ala-swatch.on { border-color: var(--a-text); }\n.ala-toasts { position: fixed; left: 12px; right: 12px; bottom: calc(var(--a-bar) + 14px + env(safe-area-inset-bottom)); z-index: 2147482800;\n  display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }\n.ala-toast { background: #1d2940; color: #fff; padding: 10px 14px; border-radius: 14px; font-weight: 700; font-size: 13.5px; box-shadow: 0 8px 26px rgba(0,0,0,.4);\n  display: flex; align-items: center; gap: 12px; pointer-events: auto; animation: ala-drop .22s ease-out; max-width: 520px; }\n.ala-toast button { color: #7fd0ff; font-weight: 900; }\n.ala-fab { position: fixed; left: 14px; bottom: calc(var(--a-bar) + 14px + env(safe-area-inset-bottom)); z-index: 2147481400; height: 46px; padding: 0 18px 0 14px;\n  border-radius: 23px; background: var(--a-acc); color: #fff; font-weight: 900; font-size: 14px; display: flex; align-items: center; gap: 7px;\n  box-shadow: 0 8px 22px rgba(var(--a-acc-rgb), .45); animation: ala-drop .25s ease-out; }\n.ala-fab svg { width: 20px; height: 20px; }\n.ala-fab.has { background: var(--a-surf); color: var(--a-text); border: 1px solid var(--a-line); box-shadow: var(--a-shadow); }\n.ala-progress { position: sticky; top: 0; }\n.ala-likefloat { position: fixed; left: 12px; right: 12px; bottom: calc(var(--a-bar) + 70px + env(safe-area-inset-bottom)); z-index: 2147482700;\n  max-width: 520px; margin: 0 auto !important; background: var(--a-surf) !important; border: 1px solid rgba(255,79,121,.4); box-shadow: var(--a-shadow); }\n.ala-fab.ala-fab-like { background: #ff4f79; box-shadow: 0 8px 22px rgba(255,79,121,.4); }\n.ala-likeall { display: flex; align-items: center; gap: 10px; background: rgba(255,79,121,.13); color: var(--a-heart); border-radius: 12px; padding: 7px 12px;\n  margin-top: 8px; font-weight: 800; font-size: 13px; }\n.ala-likeall .ala-sp { flex: 1; }\n.ala-likeall button { color: var(--a-text); font-weight: 900; }\n@media (min-width: 700px) {\n  .ala-scroll > .ala-pad, .ala-scroll > .ala-head > * , .ala-scroll > .ala-phead, .ala-scroll > .ala-prof { max-width: 680px; margin-left: auto; margin-right: auto; }\n  .ala-grid { grid-template-columns: repeat(5, 1fr); }\n}\n@media (prefers-reduced-motion: reduce) { #ala *, #ala *::before, #ala *::after { animation: none !important; transition: none !important; } }\n.ala-extras { margin: 2px 0 12px; }\n.ala-xhead { display: flex; align-items: center; gap: 6px; }\n.ala-xhead .ala-xtabs { flex: 1; margin-top: 0; }\n.ala-xtoggle { flex: none; font-size: 12px; font-weight: 800; color: var(--a-mute); padding: 4px 6px; }\n.ala-xcar { margin-top: 8px; }\n.ala-xcar .ala-ci { width: 84px; }\n.ala-xcar .ala-ci .ala-cover { width: 84px; height: 118px; }\n.ala-thr { display: flex; gap: 11px; align-items: center; padding: 10px; border-radius: 16px; background: var(--a-surf); border: 1px solid var(--a-line); margin-bottom: 7px;\n  content-visibility: auto; contain-intrinsic-size: auto 84px; }\n.ala-thr .ala-avatar { width: 38px; height: 38px; }\n.ala-thr .ala-wm .ala-tag { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; line-height: 20px; }\n.ala-thr .ala-time { margin-top: 3px; display: block; }\n.ala-rev { display: block; padding: 12px; border-radius: 16px; margin-bottom: 8px; border: 1px solid var(--a-line); position: relative; overflow: hidden;\n  background: linear-gradient(90deg, var(--a-surf) 45%, rgba(18,27,44,.7)), var(--bn, none) center/cover, var(--a-surf); }\n#ala.ala-light .ala-rev { background: linear-gradient(90deg, var(--a-surf) 45%, rgba(255,255,255,.75)), var(--bn, none) center/cover, var(--a-surf); }\n.ala-rev .ala-snip { color: var(--a-text); font-size: 13.5px; margin: 4px 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }\n.ala-bio { margin-top: 2px; }\n.ala-btn.ala-msg { height: 38px; background: var(--a-surf2); }";
     const MODS = {
-      // ======== dms (AniList DMs 1.7.8, from github.com/YoruCAnime/Anilist) ========
+      // ======== dms (AniList DMs 1.8.4, from github.com/YoruCAnime/Anilist) ========
       dms: function () {
         (function () {
           'use strict';
-          if (window.__admLoaded) return;
+          // 1.8.4: ONE copy per page. The separate script (Tampermonkey's own sandbox) and the copy inside AniList App (in the
+          // page) cannot see each other's window flag, so the page itself carries the mark: two copies posted every live copy twice
+          if (window.__admLoaded || document.documentElement.hasAttribute('data-adm-run')) return;
           window.__admLoaded = true;
+          document.documentElement.setAttribute('data-adm-run', '1');
 
           // ---- settings ---------------------------------------------------------------
           const SHOW_LAST = 10;        // newest messages shown when a conversation opens
@@ -53,7 +56,7 @@
           const CACHE_KEEP = 40;       // messages remembered per conversation for instant opening
           const GROUP_GAP = 600;       // seconds: back-to-back messages by the same person closer than this share one name / picture
 
-          const VERSION = '1.7.8'; // the same as @version above
+          const VERSION = '1.8.4'; // the same as @version above
           // YoruC's conversations: on the first start they are added for whoever is IN them (the two people of each),
           // nobody else (AniList doesn't show private messages to others, and the script checks you are one of the two).
           const DEFAULT_THREADS = [1191588367, 1186054861];
@@ -77,7 +80,13 @@
             },
             del(k) { try { localStorage.removeItem(k); } catch (e) {} },
           };
-          const BACKUP_KEYS = ['adm:threads', 'adm:info', 'adm:pins', 'adm:me', 'adm:seen', 'adm:lseen'];
+          // 1.7.9: Tampermonkey's own storage: it survives logout and browsers that wipe a site's data on close
+          const gm = {
+            get(k, d) { try { return typeof GM_getValue === 'function' ? GM_getValue(k, d) : d; } catch (e) { return d; } },
+            set(k, v) { try { if (typeof GM_setValue === 'function') GM_setValue(k, v); } catch (e) {} },
+          };
+          const AUTO_KEYS = ['autoDm', 'autoMention', 'autoMsg', 'hideNotif'];
+          const BACKUP_KEYS = ['adm:ui', 'adm:threads', 'adm:info', 'adm:pins', 'adm:me', 'adm:seen', 'adm:lseen'];
           let backupReady = false, backupTimer = 0; // nothing is backed up before start-up has checked the backup (a wiped list must not overwrite it)
           // the backup copy of your list lives in its own small IndexedDB (kept apart from the page storage)
           function contactsDb(mode, job) {
@@ -101,11 +110,16 @@
                 seen: Object.assign({}, store.get('adm:seen', {}), seen), lseen: store.get('adm:lseen', {}) };
               // the page storage did not take the list (full)? then the next start trusts this copy
               rec.unsaved = JSON.stringify(store.get('adm:threads', null)) !== JSON.stringify(rec.threads);
+              // 1.7.9: never overwrite the backup with a list of nobody (logged out) or an empty list you did not empty yourself
+              if (!rec.me || (!rec.threads.length && !store.get('adm:emptyOk', false))) return;
+              rec.ui = {}; AUTO_KEYS.forEach(k => { rec.ui[k] = ui[k]; });
               contactsDb('readwrite', os => os.put(rec)).catch(() => {});
+              gm.set('contacts:' + rec.me, rec);
             }, 1500);
           }
           const touch = matchMedia('(pointer: coarse)').matches;
-          const ui = Object.assign({ open: false, thread: 0, big: false, enterSends: !touch, smartPaste: true, preview: true, min: false, sound: true, soundPick: 'new', volume: 0.15, textSize: 1 }, store.get('adm:ui', {}));
+          const ui = Object.assign({ open: false, thread: 0, big: false, enterSends: !touch, smartPaste: true, preview: true, min: false, sound: true, soundPick: 'new', volume: 0.15, textSize: 1,
+            autoDm: true, autoMention: false, autoMsg: false, hideNotif: true }, store.get('adm:ui', {}));
           const saveUi = () => store.set('adm:ui', ui);
           let info = store.get('adm:info', {});
           // your conversations (1.0 / 1.1 only saved the list once you changed it: take it from what they remembered)
@@ -167,7 +181,8 @@
 
           // ---- AniList API (the site's own endpoint and login, like Chat View) --------
           function token() {
-            if (window.al_token) return window.al_token;
+            const w = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+            if (w.al_token) return w.al_token;
             for (const s of document.scripts) {
               const m = !s.src && s.textContent.match(/al_token\s*=\s*"([^"]+)"/);
               if (m) return m[1];
@@ -200,7 +215,29 @@
             ... on TextActivity{id replyCount isLocked createdAt likeCount isLiked md:text html:text(asHtml:true) user{${U}} likes{${U}}}`;
           const ACT_COUNT = '... on MessageActivity{id replyCount} ... on TextActivity{id replyCount} ... on ListActivity{id replyCount}';
           const Q_ME = 'query{Viewer{id}}';
+          // 1.8.2: several posts in ONE request (alias = prefix + index). AniList answers the WHOLE request with "Not Found" (every
+          // post null) when just one of them was deleted - which stopped every chat updating while a deleted chat was in the list,
+          // and stopped auto-add. So such a request is split in halves until the deleted ones are found; they come back as null.
+          async function actsQ(ids, frag, prefix) {
+            const out = {};
+            if (!ids.length) return out;
+            try {
+              const d = await gql('query{' + ids.map((id, k) => `${prefix}${k}:Activity(id:${id}){${frag}}`).join(' ') + '}');
+              ids.forEach((id, k) => { out[prefix + k] = d[prefix + k] || null; });
+            } catch (e) {
+              if (!/not found/i.test(e.message)) throw e;
+              if (ids.length === 1) { out[prefix + '0'] = null; return out; }
+              const h = Math.ceil(ids.length / 2);
+              const [x, y] = [await actsQ(ids.slice(0, h), frag, prefix), await actsQ(ids.slice(h), frag, prefix)];
+              ids.forEach((id, k) => { out[prefix + k] = k < h ? x[prefix + k] : y[prefix + (k - h)]; });
+            }
+            return out;
+          }
           const Q_SEND = `mutation($a:Int,$t:String){SaveActivityReply(activityId:$a,text:$t){${F}}}`;
+          const Q_NOTE = 'mutation($r:Int,$t:String){SaveMessageActivity(recipientId:$r,message:$t,private:true){id}}'; // 1.8.0: a public chat's live key
+          const NOTE_RE = /dmsfor:(\d+)/;
+          const isNote = md => typeof md === 'string' && NOTE_RE.test(md) && LIVE_RE_ANY.test(md);
+          const LIVE_RE_ANY = /dmslive:[A-Za-z0-9_-]{43}/;
           const Q_SAVE = `mutation($id:Int,$a:Int,$t:String){SaveActivityReply(id:$id,activityId:$a,text:$t){${F}}}`;
           const Q_DEL = 'mutation($id:Int){DeleteActivityReply(id:$id){deleted}}';
           const Q_LIKE = `mutation($id:Int,$type:LikeableType){ToggleLikeV2(id:$id,type:$type){
@@ -911,7 +948,7 @@
           async function addDefaults() {
             if (store.get('adm:defaults', false) || !me) return;
             try {
-              const d = await gql('query{' + DEFAULT_THREADS.map((id, k) => `d${k}:Activity(id:${id}){${ACT}}`).join(' ') + '}');
+              const d = await actsQ(DEFAULT_THREADS, ACT, 'd');
               threads = store.get('adm:threads', threads);
               DEFAULT_THREADS.forEach((id, k) => {
                 const meta = metaOf(d['d' + k]);
@@ -1118,7 +1155,7 @@
               if (!who) known = false;
               const tms = (times && times[n]) || copyWhen(h[2], m.t) || (m.t * 1000 - (heads.length - n));
               const x = md.slice(h.index + h[0].length, n + 1 < heads.length ? heads[n + 1].index : md.length).replace(/\s+$/, '');
-              return liveMsg('c' + m.id + '_' + String(n).padStart(4, '0'), tms, { u: who ? who.id : 0, n: h[1], a: who ? who.av : '', x }, '', 'copy');
+              return Object.assign(liveMsg('c' + m.id + '_' + String(n).padStart(4, '0'), tms, { u: who ? who.id : 0, n: h[1], a: who ? who.av : '', x }, '', 'copy'), { exact: !!(times && times[n]) });
             });
             if (known) copyMemo.set(m.id, { md: m.md, list });
             return list;
@@ -1126,7 +1163,7 @@
           function copyUnread(id, msgs, s) {
             const lseen = store.get('adm:lseen', {})[id] || 0;
             const live = new Set(liveMsgsOf(id).map(m => m.tms));
-            return msgs.filter(m => m.id > s && isCopyMsg(m)).flatMap(m => liveCopyMsgs(id, m)).filter(b => b.uid !== me && b.tms > lseen && !live.has(b.tms)).length;
+            return copiedOf(id, msgs).filter(b => parseInt(b.id.slice(2), 10) > s && b.uid !== me && b.tms > lseen && !live.has(b.tms)).length;
           }
           const liveWait = ms => new Promise(r => setTimeout(r, ms));
           function b64e(u8) { let s = ''; for (let i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
@@ -1234,6 +1271,43 @@
             heard[id] = top; store.set('adm:lheard', heard);
             if (prev !== undefined && soundReady) nya();
           }
+          // ---- 1.8.0: public chats keep their live key in a private message (a "key note") between the two people ----
+          function liveUseNote(id, raw, noteId) {
+            const notes = store.get('adm:notes', []);
+            if (!notes.includes(noteId)) { notes.push(noteId); store.set('adm:notes', notes.slice(-200)); }
+            if (noteId <= store.get('adm:lnid:' + id, 0)) return;   // the newest note wins (both plugins end up on the same one)
+            store.set('adm:lk:' + id, raw);
+            store.set('adm:lnid:' + id, noteId);
+            store.del('adm:liveoff:' + id);
+            const heard = store.get('adm:lheard', {});
+            if (heard[id] === undefined) { heard[id] = Date.now() - 60e3; store.set('adm:lheard', heard); }
+            if (T && T.id === id) { convoHead(); liveStream(T); }
+          }
+          // your own private messages (to you and from you) are looked through for key notes of the public chats in your list
+          let notesBusy = false;
+          async function liveNotes(force) {
+            const pub = threads.filter(id => { const i = info[id] || {}; return i.kind === 'message' && !i.private && !i.locked; });
+            if (notesBusy || !pub.length || !token()) return;
+            if (!force && Date.now() - store.get('adm:lnAt', 0) < 25e3) return;
+            store.set('adm:lnAt', Date.now());
+            notesBusy = true;
+            try {
+              if (!me) await askMe();
+              if (!me) return;
+              const N = `... on MessageActivity{id isPrivate md:message messenger{id} recipient{id}}`;
+              const d = await gql(`query($me:Int){a:Page(perPage:20){activities(userId:$me,type:MESSAGE,sort:ID_DESC){${N}}}
+                b:Page(perPage:20){activities(messengerId:$me,type:MESSAGE,sort:ID_DESC){${N}}}}`, { me });
+              const all = [...((d.a && d.a.activities) || []), ...((d.b && d.b.activities) || [])].filter(a => a && a.isPrivate && isNote(a.md));
+              for (const a of all.sort((x, y) => x.id - y.id)) {
+                const id = +a.md.match(NOTE_RE)[1], i = info[id] || {};
+                if (!pub.includes(id) || !i.from || !i.to) continue;
+                const two = [i.from.id, i.to.id];
+                if (!a.messenger || !a.recipient || !two.includes(a.messenger.id) || !two.includes(a.recipient.id)) continue; // only from the chat's own two people
+                liveUseNote(id, a.md.match(LIVE_RE)[1], a.id);
+              }
+            } catch (e) {} finally { notesBusy = false; }
+          }
+
           // the newest key reply of the chat wins (both plugins end up on the same one)
           function liveFindKey(id, msgs) {
             const k = (msgs || []).filter(isKeyMsg).sort((a, b) => a.id - b.id).pop();
@@ -1377,6 +1451,17 @@
             flash(t, 'Turning on live chat…');
             try {
               const raw = b64e(crypto.getRandomValues(new Uint8Array(32)));
+              const i = info[t.id] || {};
+              if (!i.private) {                               // 1.8.0: a public chat: the key must not be readable by everyone
+                const other = otherOf(i);
+                if (!other || !other.id || other.id === me) throw new Error('nobody to send the key to');
+                const n = await gql(Q_NOTE, { r: other.id, t: '⚡ Live chat key for https://anilist.co/activity/' + t.id
+                  + ' (AniList DMs plugin - nothing to read here) `dmslive:' + raw + '` `dmsfor:' + t.id + '`' });
+                if (!n.SaveMessageActivity) throw new Error('AniList did not accept the key message');
+                liveUseNote(t.id, raw, n.SaveMessageActivity.id);
+                flash(t, 'Live chat is on (the key went to ' + other.name + ' as one private message)');
+                return;
+              }
               const d = await gql(Q_SEND, { a: t.id, t: '⚡ Live chat on (AniList DMs plugin) `dmslive:' + raw + '`' });
               if (!d.SaveActivityReply) throw new Error('AniList did not accept it');
               liveFindKey(t.id, [slim(d.SaveActivityReply)]);
@@ -1393,7 +1478,7 @@
             flash(t, liveOn(t.id) ? 'Live chat is on' : 'Sending through AniList again (live messages still arrive)');
           }
           function liveBtn(i) {
-            if (!T || !(i.private && i.kind === 'message') || i.locked) return null;
+            if (!T || i.kind !== 'message' || i.locked || !i.from || !i.to || !(i.private || i.from.id === me || i.to.id === me)) return null; // 1.8.0: public chats too
             const has = !!liveKeyRaw(T.id), on = liveOn(T.id);
             return hb('⚡', !has ? 'Turn on live chat: no waiting between messages; they are copied into this AniList chat when the chat goes quiet (5 min)'
               : on ? 'Live chat is on (copied into this AniList chat when the chat goes quiet). Click to send through AniList instead'
@@ -1431,28 +1516,73 @@
               store.set('adm:lcopy:' + id, claim);
               store.set('adm:lcopyold:' + id, old);
             }
-            const due = msgs.filter(m => m.tms <= claim);
-            if (!due.length) { store.del('adm:lcopy:' + id); store.del('adm:lcopyold:' + id); return; }
-            const part = [];
-            for (const m of due) { part.push(m); if (part.length > 1 && liveText(part).length > LIVE_CHUNK) { part.pop(); break; } }
+            // 1.8.3: only ONE AniList tab of this browser posts (two tabs posted the same copy in the same second)
+            if (copyBusy.has(id)) return;
+            const lk = store.get('adm:lcopying:' + id, null);
+            if (lk && lk.tab !== TAB && Date.now() - lk.at < 90e3) return;
+            store.set('adm:lcopying:' + id, { tab: TAB, at: Date.now() });
+            copyBusy.add(id);
             try {
-              const d = await gql(Q_SEND, { a: id, t: encEmoji(liveText(part)) });
-              if (!d.SaveActivityReply) throw new Error('not accepted');
-            } catch (e) {
-              // AniList said no (too fast?): give the claim back so the next check can try again
-              const old = store.get('adm:lcopyold:' + id, null);
-              try { await fbReq('/' + LP + '/' + k.room + '/s', old ? 'PUT' : 'DELETE', old || undefined); } catch (e2) {}
-              store.del('adm:lcopy:' + id); store.del('adm:lcopyold:' + id);
-              return;
+              await liveWait(500);
+              if ((store.get('adm:lcopying:' + id, null) || {}).tab !== TAB) return;   // another tab took it at the same moment
+              const due = liveMsgsOf(id).filter(m => m.tms <= claim);
+              if (!due.length) { store.del('adm:lcopy:' + id); store.del('adm:lcopyold:' + id); return; }
+              // 1.8.3: what the chat already holds is never posted again (a copy that went through while the page closed,
+              // another tab or the other person's plugin): those are only taken out of Firebase
+              const cnt = await gql(`query($id:Int){Activity(id:$id){${ACT_COUNT}}}`, { id });
+              if (!cnt.Activity) return;
+              const [recent] = await fetchLatest([id], [cnt.Activity.replyCount || 0]);
+              const have = copiedTimes(recent);
+              const done = due.filter(m => have.has(m.tms)), todo = due.filter(m => !have.has(m.tms));
+              const part = [];
+              for (const m of todo) { part.push(m); if (part.length > 1 && liveText(part).length > LIVE_CHUNK) { part.pop(); break; } }
+              if (part.length) {
+                try {
+                  const d = await gql(Q_SEND, { a: id, t: encEmoji(liveText(part)) });
+                  if (!d.SaveActivityReply) throw new Error('not accepted');
+                } catch (e) {
+                  // AniList said no (too fast?): give the claim back so the next check can try again (the check above stops a double)
+                  const old = store.get('adm:lcopyold:' + id, null);
+                  try { await fbReq('/' + LP + '/' + k.room + '/s', old ? 'PUT' : 'DELETE', old || undefined); } catch (e2) {}
+                  store.del('adm:lcopy:' + id); store.del('adm:lcopyold:' + id);
+                  return;
+                }
+              }
+              const out = done.concat(part);
+              for (const m of out) liveOwnGone.add(m.id);
+              if (part.length && T && T.id === id) { try { await refreshOpen(T, true); } catch (e) {} }
+              const gone = { [LP]: {}, live: {} };
+              for (const m of out) gone[m.p === 'live' ? 'live' : LP][m.id.slice(1)] = null;
+              for (const path of [LP, 'live']) if (Object.keys(gone[path]).length) await fbReq('/' + path + '/' + k.room + '/m', 'PATCH', gone[path]);
+              const ids = new Set(out.map(m => m.id));
+              liveStore(id, liveMsgsOf(id).filter(m => !ids.has(m.id)));
+              if (out.length === due.length) { store.del('adm:lcopy:' + id); store.del('adm:lcopyold:' + id); }
+            } finally {
+              copyBusy.delete(id);
+              if ((store.get('adm:lcopying:' + id, null) || {}).tab === TAB) store.del('adm:lcopying:' + id);
             }
-            for (const m of part) liveOwnGone.add(m.id);
-            if (T && T.id === id) { try { await refreshOpen(T, true); } catch (e) {} }
-            const gone = { [LP]: {}, live: {} };
-            for (const m of part) gone[m.p === 'live' ? 'live' : LP][m.id.slice(1)] = null;
-            for (const path of [LP, 'live']) if (Object.keys(gone[path]).length) await fbReq('/' + path + '/' + k.room + '/m', 'PATCH', gone[path]);
-            const ids = new Set(part.map(m => m.id));
-            liveStore(id, liveMsgsOf(id).filter(m => !ids.has(m.id)));
-            if (part.length === due.length) { store.del('adm:lcopy:' + id); store.del('adm:lcopyold:' + id); }
+          }
+          const TAB = Math.random().toString(36).slice(2);
+          const copyBusy = new Set();
+          // the exact live times (dmst tail) already copied into these replies
+          function copiedTimes(msgs) {
+            const s = new Set();
+            for (const m of msgs || []) {
+              if (!isCopyMsg(m)) continue;
+              const tail = decEmoji(m.md).match(/`dmst:([0-9a-z,]+)`\s*$/);
+              if (tail) for (const x of tail[1].split(',')) s.add(parseInt(x, 36));
+            }
+            return s;
+          }
+          // 1.8.3: the live messages of every copy in the chat, each shown once (doubles posted before 1.8.3 included)
+          function copiedOf(id, msgs) {
+            const seen = new Set();
+            return (msgs || []).filter(isCopyMsg).flatMap(m => liveCopyMsgs(id, m)).filter(b => {
+              if (!b.exact) return true;
+              const key = b.tms + '|' + b.name;
+              if (seen.has(key)) return false;
+              seen.add(key); return true;
+            });
           }
           const byTime = (a, b) => (a.origin ? -1 : b.origin ? 1 : (a.t - b.t) || ((a.live ? 1 : 0) - (b.live ? 1 : 0)) || (a.live ? (a.id < b.id ? -1 : a.id > b.id ? 1 : 0) : a.id - b.id));
 
@@ -1568,6 +1698,16 @@
                 updRow(),
                 tick('enterSends', 'Enter sends (Shift+Enter = new line). Off: Ctrl+Enter sends'),
                 tick('smartPaste', 'Pasting a GIF, picture, video or YouTube link adds it as a picture / player'),
+                el('div', { class: 'adm-note', style: 'margin-top:4px' }, 'Add chats by themselves when:'),
+                ...[['autoDm', 'someone sends you a private message, or you send one'], ['autoMention', 'someone mentions you (@' + 'name)'],
+                    ['autoMsg', 'a message is posted on your profile, or you post one on someone\'s (not private)']].map(([key, label]) =>
+                  el('label', { style: 'margin-left:14px' }, el('input', { type: 'checkbox', checked: ui[key], onchange: e => {
+                    ui[key] = e.target.checked; saveUi();
+                    // 1.8.1: ticking a switch also picks up the last 24 hours (a message that came just before you ticked it), and looks at once
+                    const s = store.get('adm:autoSince', {}); if (ui[key]) { s[key] = Math.floor(Date.now() / 1000) - 86400; store.set('adm:autoSince', s); store.del('adm:autoSkip'); autoAdd(true); }
+                  } }), label)),
+                el('label', {}, el('input', { type: 'checkbox', checked: ui.hideNotif, onchange: e => { ui.hideNotif = e.target.checked; saveUi(); hideNotifs(); } }),
+                  "Leave chats with more than 4 messages out of AniList's own notifications (they stay in your chats)"),
                 ui.pos || ui.w || ui.h ? el('button', { class: 'adm-btn', type: 'button', style: 'align-self:flex-start', onclick: () => {
                   delete ui.pos; delete ui.w; delete ui.h; ui.big = false; saveUi(); place(); listHead(); renderList();
                 } }, 'Put the chat back in the corner (normal size)') : null,
@@ -1665,15 +1805,104 @@
             renderList(); renderBadge();
           }
 
+          // ---- 1.7.9: chats added by themselves (switches in ⋯). Only what happens after a switch is turned on, at most once a
+          // minute for all tabs together; reading AniList's notifications here never marks them read. ----
+          const AUTO_OF = { dm: 'autoDm', mention: 'autoMention', msg: 'autoMsg' };
+          const Q_AUTO = `query($me:Int){n:Page(perPage:25){notifications(type_in:[ACTIVITY_MESSAGE,ACTIVITY_REPLY,ACTIVITY_REPLY_SUBSCRIBED,ACTIVITY_MENTION],resetNotificationCount:false){
+              ... on ActivityMessageNotification{type activityId createdAt} ... on ActivityReplyNotification{type activityId createdAt activity{__typename}}
+              ... on ActivityReplySubscribedNotification{type activityId createdAt activity{__typename}} ... on ActivityMentionNotification{type activityId createdAt activity{__typename}}}}
+            s:Page(perPage:10){activities(messengerId:$me,type:MESSAGE,sort:ID_DESC){... on MessageActivity{id isPrivate createdAt}}}
+            r:Page(perPage:10){activities(userId:$me,type:MESSAGE,sort:ID_DESC){... on MessageActivity{id isPrivate createdAt}}}}`; // 1.8.2: your profile itself
+          function autoSince(key) {
+            const s = store.get('adm:autoSince', {});
+            if (!s[key]) { s[key] = Math.floor(Date.now() / 1000); store.set('adm:autoSince', s); }
+            return s[key];
+          }
+          let autoBusy = false, autoAgain = false;
+          async function autoAdd(force) {
+            const on = Object.values(AUTO_OF).filter(k => ui[k]);
+            if (autoBusy) { if (force) autoAgain = true; return; }   // 1.8.1: a switch ticked while it looks: look again after
+            if (!on.length || !token()) return;
+            if (!force && Date.now() - store.get('adm:autoAt', 0) < 55e3) return;
+            store.set('adm:autoAt', Date.now());
+            autoBusy = true;
+            try {
+              if (!me) await askMe();
+              if (!me) return;
+              const d = await gql(Q_AUTO, { me });
+              const cand = new Map();
+              const put = (id, t, mention) => { if (!id) return; const c = cand.get(id) || { t: 0, mention: false }; c.t = Math.max(c.t, t || 0); c.mention = c.mention || mention; cand.set(id, c); };
+              // 1.8.2: replies / mentions on list updates ("watched episode 3") can never be chats: left out before they are looked at
+              for (const n of (d.n && d.n.notifications) || []) if (n && n.activityId && !(n.activity && n.activity.__typename === 'ListActivity')) put(n.activityId, n.createdAt, n.type === 'ACTIVITY_MENTION');
+              for (const a of (d.s && d.s.activities) || []) if (a && a.id && (a.isPrivate || ui.autoMsg)) put(a.id, a.createdAt, false); // you wrote to someone (1.8.0: public ones too)
+              // 1.8.2: messages on your own profile, read directly - AniList's notifications for them can be switched off in its settings
+              for (const a of (d.r && d.r.activities) || []) if (a && a.id) put(a.id, a.createdAt, false);
+              const removed = store.get('adm:removed', {}), first = Math.min(...on.map(autoSince));
+              // 1.8.2: what was looked at and not added is remembered (with the time it was seen), so it never takes a place again
+              // (before, the same 10 list updates came first every minute and the rest was never reached); a newer message in it,
+              // or ticking a switch, has it looked at again
+              const skip = store.get('adm:autoSkip', {});
+              const skipIt = (id, t) => { skip[id] = t; };
+              threads = store.get('adm:threads', threads);
+              const ids = [...cand.keys()].filter(id => { const c = cand.get(id); return !threads.includes(id) && c.t > first && !((removed[id] || 0) >= c.t) && !((skip[id] || 0) >= c.t); })
+                .sort((x, y) => cand.get(y).t - cand.get(x).t).slice(0, 25);   // newest first
+              if (!ids.length) return;
+              let q;
+              q = await actsQ(ids, ACT, 'a');                  // deleted ones come back as null (and are remembered below)
+              const added = [];
+              ids.forEach((id, k) => {
+                const a = q['a' + k], c = cand.get(id);
+                if (!a || !a.id || !(a.messenger || a.user)) return skipIt(id, c.t);   // deleted, or a list update: can't be a chat
+                if (isNote(a.md)) return skipIt(id, c.t);                                // 1.8.0: a public chat's live key, not a chat
+                const msg = !!a.messenger, mine = msg && a.recipient && (a.messenger.id === me || a.recipient.id === me);
+                // every switch it could fall under (1.8.2: a public message to you that also mentions you counts as a message too)
+                const kinds = [msg && mine && a.isPrivate ? 'dm' : null, msg && mine && !a.isPrivate ? 'msg' : null, c.mention ? 'mention' : null].filter(Boolean);
+                if (!kinds.some(k => ui[AUTO_OF[k]] && c.t > autoSince(AUTO_OF[k]))) return skipIt(id, c.t);
+                const meta = metaOf(a); if (!meta) return skipIt(id, c.t);
+                info[id] = Object.assign(info[id] || {}, meta);
+                threads = [...threads.filter(x => x !== id), id];
+                added.push([id, c.t]);
+              });
+              const sk = Object.keys(skip); if (sk.length > 400) sk.slice(0, sk.length - 300).forEach(k => delete skip[k]);
+              store.set('adm:autoSkip', skip);
+              if (!added.length) return;
+              store.set('adm:threads', threads); store.set('adm:info', info);
+              for (const [id, t] of added) {
+                try {
+                  const { msgs } = await refreshThread(id);
+                  const old = msgs.filter(m => m.t < t); // what came before the message that added it counts as read
+                  if (old.length) markSeen(id, old);
+                } catch (e) {}
+              }
+              store.set('adm:info', info);
+              renderBadge(); if (ui.open && !T) renderList();
+            } catch (e) {} finally { autoBusy = false; if (autoAgain) { autoAgain = false; autoAdd(true); } }
+          }
+
+          // ---- 1.7.9: AniList's own notifications page leaves out chats that are in your list with more than 4 messages
+          // (the chat shows them; switch in ⋯). The list is checked whenever AniList draws something there. ----
+          let notifTimer = 0;
+          function hideNotifs() {
+            if (!/^\/notifications/.test(location.pathname)) return;
+            document.querySelectorAll('.notification').forEach(n => {
+              const a = n.querySelector('a[href*="/activity/"]');
+              const id = a ? +((/\/activity\/(\d+)/.exec(a.getAttribute('href') || '') || [])[1] || 0) : 0;
+              const hide = !!(ui.hideNotif && id && ((threads.includes(id) && ((info[id] || {}).count || 0) + 1 > 4) || store.get('adm:notes', []).includes(id)));
+              if (hide !== n.classList.contains('adm-nhide')) { n.classList.toggle('adm-nhide', hide); n.style.display = hide ? 'none' : ''; }
+            });
+          }
+          new MutationObserver(() => { if (notifTimer || !/^\/notifications/.test(location.pathname)) return; notifTimer = requestAnimationFrame(() => { notifTimer = 0; hideNotifs(); }); })
+            .observe(document.documentElement, { childList: true, subtree: true });
+
           // Your recent message posts (on your profile + the ones you sent), to add with one click.
-          const MSG = `... on MessageActivity{id isPrivate replyCount createdAt messenger{${U}} recipient{${U}}}`;
+          const MSG = `... on MessageActivity{id isPrivate replyCount createdAt md:message messenger{${U}} recipient{${U}}}`;
           let suggest = null; // {at, list} - asked at most once per 2 minutes
           async function loadSuggestions() {
             if (suggest && Date.now() - suggest.at < 120000) return suggest.list;
             if (!me) await askMe();
             const d = await gql(`query($me:Int){a:Page(perPage:25){activities(userId:$me,type:MESSAGE,sort:ID_DESC){${MSG}}}
               b:Page(perPage:25){activities(messengerId:$me,type:MESSAGE,sort:ID_DESC){${MSG}}}}`, { me });
-            const all = [...d.a.activities, ...d.b.activities].filter(a => a && a.messenger && a.recipient && a.messenger.id !== a.recipient.id);
+            const all = [...d.a.activities, ...d.b.activities].filter(a => a && a.messenger && a.recipient && a.messenger.id !== a.recipient.id && !isNote(a.md));
             const byId = new Map(all.map(a => [a.id, a]));
             const list = [...byId.values()].sort((x, y) => y.createdAt - x.createdAt).map(a => {
               const o = person(a.messenger.id === me ? a.recipient : a.messenger);
@@ -1722,6 +1951,7 @@
           }
 
           function removeThread(id) {
+            const rm = store.get('adm:removed', {}); rm[id] = Math.floor(Date.now() / 1000); store.set('adm:removed', rm);
             threads = store.get('adm:threads', threads).filter(x => x !== id);
             store.set('adm:threads', threads);
             if (!threads.length) store.set('adm:emptyOk', true); else store.del('adm:emptyOk');
@@ -1783,12 +2013,13 @@
             try {
               if (!me) await askMe();
               const ids = threads.slice();
-              const d = await gql('query{' + ids.map((id, k) => `t${k}:Activity(id:${id}){${ACT_COUNT}}`).join(' ') + '}');
+              const d = await actsQ(ids, ACT_COUNT, 't');   // 1.8.2: one deleted chat no longer stops all the others
               const changed = [], counts = [];
               ids.forEach((id, k) => {
                 const a = d['t' + k];
                 const i = info[id] = info[id] || {};
                 if (!a) { i.error = 'Not found (deleted or private?)'; return; }
+                if (i.error) delete i.error;
                 if (!i.from || !i.origin || a.replyCount !== i.count || !(cacheOf(id).msgs || []).length) { changed.push(id); counts.push(a.replyCount || 0); }
               });
               const needMeta = changed.filter(id => !(info[id] || {}).origin || !(info[id] || {}).from);
@@ -2435,7 +2666,7 @@
             const vis = all.slice(-t.shown);
             const live = liveMsgsOf(t.id);
             const liveAt = new Set(live.map(m => m.tms));
-            const copied = vis.filter(isCopyMsg).flatMap(m => liveCopyMsgs(t.id, m)).filter(m => !liveAt.has(m.tms));
+            const copied = copiedOf(t.id, vis).filter(m => !liveAt.has(m.tms));
             const keep = new Set([...vis.map(m => m.id), ...live.map(m => m.id), ...copied.map(m => m.id)]);
             for (const [id, row] of t.els) if (id !== 'o' && !keep.has(id)) { dropVms(row); row.remove(); t.els.delete(id); }
             // the first message of the conversation, once you have scrolled back to the very start
@@ -2655,7 +2886,7 @@
             const act = e.target.closest('[data-act]');
             if (!act) return;
             const row = act.closest('.adm-m');
-            if (String(row.dataset.id).startsWith('L')) { const lm = liveMsgsOf(t.id).concat(t.msgs.filter(isCopyMsg).flatMap(x => liveCopyMsgs(t.id, x))).find(x => x.id === row.dataset.id); if (!lm) return; if (act.dataset.act === 'quote') quoteMsg(t, lm); else if (act.dataset.act === 'edit') startEdit(t, lm, row); else if (act.dataset.act === 'del') askDelete(t, lm, row); return; }
+            if (String(row.dataset.id).startsWith('L')) { const lm = liveMsgsOf(t.id).concat(copiedOf(t.id, t.msgs)).find(x => x.id === row.dataset.id); if (!lm) return; if (act.dataset.act === 'quote') quoteMsg(t, lm); else if (act.dataset.act === 'edit') startEdit(t, lm, row); else if (act.dataset.act === 'del') askDelete(t, lm, row); return; }
             const id = row.dataset.id === 'o' ? 'o' : +row.dataset.id;
             const m = id === 'o' ? (info[t.id] || {}).origin : t.byId.get(id);
             if (!m) return;
@@ -2761,7 +2992,7 @@
             else if (e.key === 'adm:threads') { threads = store.get('adm:threads', threads); if (T && !threads.includes(T.id)) showList(); }
             else if (e.key === 'adm:info') info = store.get('adm:info', info);
             else if (e.key === 'adm:upd') { upd = store.get('adm:upd', upd); renderHead(); return; }
-            else if (e.key === 'adm:ui') { const u = store.get('adm:ui', {}); ui.sound = u.sound; ui.soundPick = u.soundPick; ui.volume = u.volume; return; }
+            else if (e.key === 'adm:ui') { const u = store.get('adm:ui', {}); ui.sound = u.sound; ui.soundPick = u.soundPick; ui.volume = u.volume; AUTO_KEYS.forEach(k => { if (k in u) ui[k] = u[k]; }); hideNotifs(); return; }
             else if (e.key === 'adm:sounds' || e.key === 'adm:drop') { /* the list below redraws with the new names */ }
             else if (e.key.startsWith('adm:lm:')) { if (T && e.key === 'adm:lm:' + T.id) liveUpdated(T); }
             else if (e.key.startsWith('adm:lk:')) { if (T && e.key === 'adm:lk:' + T.id) { convoHead(); liveStream(T); } }
@@ -2777,9 +3008,16 @@
           async function restoreContacts() {
             let rec = null;
             try { rec = await contactsDb('readonly', os => os.get('contacts')); } catch (e) {}
-            if (!rec || !(rec.threads || []).length) return;
-            if (!me) { try { const d = await gql(Q_ME); if (d.Viewer && d.Viewer.id) { me = d.Viewer.id; store.set('adm:me', me); } } catch (e) {} } // whose list is it? only the logged-in account's own
-            if (!me || rec.me !== me) return;
+            if (!me && token()) { try { const d = await gql(Q_ME); if (d.Viewer && d.Viewer.id) { me = d.Viewer.id; store.set('adm:me', me); } } catch (e) {} } // whose list is it? only the logged-in account's own
+            if (!me) return;
+            const kept = gm.get('contacts:' + me, null);    // 1.7.9: the copy in Tampermonkey (survives a wiped site)
+            if (kept && kept.ui) {                           // your switches come back too
+              const u = store.get('adm:ui', {}); let ch = false;
+              AUTO_KEYS.forEach(k => { if (!(k in u) && k in kept.ui) { ui[k] = kept.ui[k]; ch = true; } });
+              if (ch) saveUi();
+            }
+            rec = [rec, kept].filter(r => r && r.me === me && (r.threads || []).length).sort((a, b) => (b.at || 0) - (a.at || 0))[0];
+            if (!rec) return;
             if ((threads.length || store.get('adm:emptyOk', false)) && !rec.unsaved) return;
             store.set('adm:built', true);
             threads = rec.threads.slice(); info = Object.assign({}, rec.info || {}, info);
@@ -2798,7 +3036,7 @@
             const ids = list.filter(x => x.priv && x.n > 0 && !threads.includes(x.id)).slice(0, 12).map(x => x.id);
             try {
               if (ids.length) {
-                const d = await gql('query{' + ids.map((id, k) => `r${k}:Activity(id:${id}){${ACT}}`).join(' ') + '}');
+                const d = await actsQ(ids, ACT, 'r');
                 threads = store.get('adm:threads', threads);
                 ids.forEach((id, k) => { const meta = metaOf(d['r' + k]); if (meta && !threads.includes(id)) { info[id] = Object.assign(info[id] || {}, meta); threads.push(id); } });
                 store.set('adm:threads', threads); store.set('adm:info', info);
@@ -2816,7 +3054,9 @@
             build();
             if (ui.open) { panel.hidden = false; if (ui.thread && threads.includes(ui.thread)) openThread(ui.thread); else showList(); }
             renderBadge();
-            askMe().then(addDefaults).then(rebuildContacts).then(() => pollAll(true));
+            askMe().then(addDefaults).then(rebuildContacts).then(() => pollAll(true)).then(() => autoAdd()).then(hideNotifs);
+            setInterval(() => autoAdd(), 30e3);
+            liveNotes(true); setInterval(() => liveNotes(), 30e3);   // 1.8.0: live keys of public chats              // 1.7.9: chats added by themselves (once a minute for all tabs)
             checkUpdate();
             setInterval(() => checkUpdate(), 20 * 60e3); // itself at most once an hour, shared by every tab
             setInterval(checkUpdate, 20 * 60e3);

@@ -2,7 +2,7 @@
 // @name         AniList DMs
 // @namespace    exos.anilist.dms
 // @author       YoruC
-// @version      1.8.3
+// @version      1.8.4
 // @description  Your private AniList message conversations as DMs: a chat button bottom right, newest messages, a red number for new ones, live preview, emojis, likes, reply / edit / delete. Add conversations with +.
 // @homepageURL  https://github.com/YoruCAnime/Anilist/tree/main/dms
 // @updateURL    https://raw.githubusercontent.com/YoruCAnime/Anilist/refs/heads/main/dms/anilist-dms.user.js
@@ -16,8 +16,11 @@
 
 (function () {
   'use strict';
-  if (window.__admLoaded) return;
+  // 1.8.4: ONE copy per page. The separate script (Tampermonkey's own sandbox) and the copy inside AniList App (in the
+  // page) cannot see each other's window flag, so the page itself carries the mark: two copies posted every live copy twice
+  if (window.__admLoaded || document.documentElement.hasAttribute('data-adm-run')) return;
   window.__admLoaded = true;
+  document.documentElement.setAttribute('data-adm-run', '1');
 
   // ---- settings ---------------------------------------------------------------
   const SHOW_LAST = 10;        // newest messages shown when a conversation opens
@@ -28,7 +31,7 @@
   const CACHE_KEEP = 40;       // messages remembered per conversation for instant opening
   const GROUP_GAP = 600;       // seconds: back-to-back messages by the same person closer than this share one name / picture
 
-  const VERSION = '1.8.3'; // the same as @version above
+  const VERSION = '1.8.4'; // the same as @version above
   // YoruC's conversations: on the first start they are added for whoever is IN them (the two people of each),
   // nobody else (AniList doesn't show private messages to others, and the script checks you are one of the two).
   const DEFAULT_THREADS = [1191588367, 1186054861];
