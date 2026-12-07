@@ -2,7 +2,7 @@
 // @name         AniList DMs
 // @namespace    exos.anilist.dms
 // @author       YoruC
-// @version      1.8.2
+// @version      1.8.3
 // @description  Your private AniList message conversations as DMs: a chat button bottom right, newest messages, a red number for new ones, live preview, emojis, likes, reply / edit / delete. Add conversations with +.
 // @homepageURL  https://github.com/YoruCAnime/Anilist/tree/main/dms
 // @updateURL    https://raw.githubusercontent.com/YoruCAnime/Anilist/refs/heads/main/dms/anilist-dms.user.js
@@ -28,7 +28,7 @@
   const CACHE_KEEP = 40;       // messages remembered per conversation for instant opening
   const GROUP_GAP = 600;       // seconds: back-to-back messages by the same person closer than this share one name / picture
 
-  const VERSION = '1.8.2'; // the same as @version above
+  const VERSION = '1.8.3'; // the same as @version above
   // YoruC's conversations: on the first start they are added for whoever is IN them (the two people of each),
   // nobody else (AniList doesn't show private messages to others, and the script checks you are one of the two).
   const DEFAULT_THREADS = [1191588367, 1186054861];
@@ -1127,7 +1127,7 @@
       if (!who) known = false;
       const tms = (times && times[n]) || copyWhen(h[2], m.t) || (m.t * 1000 - (heads.length - n));
       const x = md.slice(h.index + h[0].length, n + 1 < heads.length ? heads[n + 1].index : md.length).replace(/\s+$/, '');
-      return liveMsg('c' + m.id + '_' + String(n).padStart(4, '0'), tms, { u: who ? who.id : 0, n: h[1], a: who ? who.av : '', x }, '', 'copy');
+      return Object.assign(liveMsg('c' + m.id + '_' + String(n).padStart(4, '0'), tms, { u: who ? who.id : 0, n: h[1], a: who ? who.av : '', x }, '', 'copy'), { exact: !!(times && times[n]) });
     });
     if (known) copyMemo.set(m.id, { md: m.md, list });
     return list;
@@ -1135,7 +1135,7 @@
   function copyUnread(id, msgs, s) {
     const lseen = store.get('adm:lseen', {})[id] || 0;
     const live = new Set(liveMsgsOf(id).map(m => m.tms));
-    return msgs.filter(m => m.id > s && isCopyMsg(m)).flatMap(m => liveCopyMsgs(id, m)).filter(b => b.uid !== me && b.tms > lseen && !live.has(b.tms)).length;
+    return copiedOf(id, msgs).filter(b => parseInt(b.id.slice(2), 10) > s && b.uid !== me && b.tms > lseen && !live.has(b.tms)).length;
   }
   const liveWait = ms => new Promise(r => setTimeout(r, ms));
   function b64e(u8) { let s = ''; for (let i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
@@ -1488,28 +1488,73 @@
       store.set('adm:lcopy:' + id, claim);
       store.set('adm:lcopyold:' + id, old);
     }
-    const due = msgs.filter(m => m.tms <= claim);
-    if (!due.length) { store.del('adm:lcopy:' + id); store.del('adm:lcopyold:' + id); return; }
-    const part = [];
-    for (const m of due) { part.push(m); if (part.length > 1 && liveText(part).length > LIVE_CHUNK) { part.pop(); break; } }
+    // 1.8.3: only ONE AniList tab of this browser posts (two tabs posted the same copy in the same second)
+    if (copyBusy.has(id)) return;
+    const lk = store.get('adm:lcopying:' + id, null);
+    if (lk && lk.tab !== TAB && Date.now() - lk.at < 90e3) return;
+    store.set('adm:lcopying:' + id, { tab: TAB, at: Date.now() });
+    copyBusy.add(id);
     try {
-      const d = await gql(Q_SEND, { a: id, t: encEmoji(liveText(part)) });
-      if (!d.SaveActivityReply) throw new Error('not accepted');
-    } catch (e) {
-      // AniList said no (too fast?): give the claim back so the next check can try again
-      const old = store.get('adm:lcopyold:' + id, null);
-      try { await fbReq('/' + LP + '/' + k.room + '/s', old ? 'PUT' : 'DELETE', old || undefined); } catch (e2) {}
-      store.del('adm:lcopy:' + id); store.del('adm:lcopyold:' + id);
-      return;
+      await liveWait(500);
+      if ((store.get('adm:lcopying:' + id, null) || {}).tab !== TAB) return;   // another tab took it at the same moment
+      const due = liveMsgsOf(id).filter(m => m.tms <= claim);
+      if (!due.length) { store.del('adm:lcopy:' + id); store.del('adm:lcopyold:' + id); return; }
+      // 1.8.3: what the chat already holds is never posted again (a copy that went through while the page closed,
+      // another tab or the other person's plugin): those are only taken out of Firebase
+      const cnt = await gql(`query($id:Int){Activity(id:$id){${ACT_COUNT}}}`, { id });
+      if (!cnt.Activity) return;
+      const [recent] = await fetchLatest([id], [cnt.Activity.replyCount || 0]);
+      const have = copiedTimes(recent);
+      const done = due.filter(m => have.has(m.tms)), todo = due.filter(m => !have.has(m.tms));
+      const part = [];
+      for (const m of todo) { part.push(m); if (part.length > 1 && liveText(part).length > LIVE_CHUNK) { part.pop(); break; } }
+      if (part.length) {
+        try {
+          const d = await gql(Q_SEND, { a: id, t: encEmoji(liveText(part)) });
+          if (!d.SaveActivityReply) throw new Error('not accepted');
+        } catch (e) {
+          // AniList said no (too fast?): give the claim back so the next check can try again (the check above stops a double)
+          const old = store.get('adm:lcopyold:' + id, null);
+          try { await fbReq('/' + LP + '/' + k.room + '/s', old ? 'PUT' : 'DELETE', old || undefined); } catch (e2) {}
+          store.del('adm:lcopy:' + id); store.del('adm:lcopyold:' + id);
+          return;
+        }
+      }
+      const out = done.concat(part);
+      for (const m of out) liveOwnGone.add(m.id);
+      if (part.length && T && T.id === id) { try { await refreshOpen(T, true); } catch (e) {} }
+      const gone = { [LP]: {}, live: {} };
+      for (const m of out) gone[m.p === 'live' ? 'live' : LP][m.id.slice(1)] = null;
+      for (const path of [LP, 'live']) if (Object.keys(gone[path]).length) await fbReq('/' + path + '/' + k.room + '/m', 'PATCH', gone[path]);
+      const ids = new Set(out.map(m => m.id));
+      liveStore(id, liveMsgsOf(id).filter(m => !ids.has(m.id)));
+      if (out.length === due.length) { store.del('adm:lcopy:' + id); store.del('adm:lcopyold:' + id); }
+    } finally {
+      copyBusy.delete(id);
+      if ((store.get('adm:lcopying:' + id, null) || {}).tab === TAB) store.del('adm:lcopying:' + id);
     }
-    for (const m of part) liveOwnGone.add(m.id);
-    if (T && T.id === id) { try { await refreshOpen(T, true); } catch (e) {} }
-    const gone = { [LP]: {}, live: {} };
-    for (const m of part) gone[m.p === 'live' ? 'live' : LP][m.id.slice(1)] = null;
-    for (const path of [LP, 'live']) if (Object.keys(gone[path]).length) await fbReq('/' + path + '/' + k.room + '/m', 'PATCH', gone[path]);
-    const ids = new Set(part.map(m => m.id));
-    liveStore(id, liveMsgsOf(id).filter(m => !ids.has(m.id)));
-    if (part.length === due.length) { store.del('adm:lcopy:' + id); store.del('adm:lcopyold:' + id); }
+  }
+  const TAB = Math.random().toString(36).slice(2);
+  const copyBusy = new Set();
+  // the exact live times (dmst tail) already copied into these replies
+  function copiedTimes(msgs) {
+    const s = new Set();
+    for (const m of msgs || []) {
+      if (!isCopyMsg(m)) continue;
+      const tail = decEmoji(m.md).match(/`dmst:([0-9a-z,]+)`\s*$/);
+      if (tail) for (const x of tail[1].split(',')) s.add(parseInt(x, 36));
+    }
+    return s;
+  }
+  // 1.8.3: the live messages of every copy in the chat, each shown once (doubles posted before 1.8.3 included)
+  function copiedOf(id, msgs) {
+    const seen = new Set();
+    return (msgs || []).filter(isCopyMsg).flatMap(m => liveCopyMsgs(id, m)).filter(b => {
+      if (!b.exact) return true;
+      const key = b.tms + '|' + b.name;
+      if (seen.has(key)) return false;
+      seen.add(key); return true;
+    });
   }
   const byTime = (a, b) => (a.origin ? -1 : b.origin ? 1 : (a.t - b.t) || ((a.live ? 1 : 0) - (b.live ? 1 : 0)) || (a.live ? (a.id < b.id ? -1 : a.id > b.id ? 1 : 0) : a.id - b.id));
 
@@ -2595,7 +2640,7 @@
     const vis = all.slice(-t.shown);
     const live = liveMsgsOf(t.id);
     const liveAt = new Set(live.map(m => m.tms));
-    const copied = vis.filter(isCopyMsg).flatMap(m => liveCopyMsgs(t.id, m)).filter(m => !liveAt.has(m.tms));
+    const copied = copiedOf(t.id, vis).filter(m => !liveAt.has(m.tms));
     const keep = new Set([...vis.map(m => m.id), ...live.map(m => m.id), ...copied.map(m => m.id)]);
     for (const [id, row] of t.els) if (id !== 'o' && !keep.has(id)) { dropVms(row); row.remove(); t.els.delete(id); }
     // the first message of the conversation, once you have scrolled back to the very start
@@ -2815,7 +2860,7 @@
     const act = e.target.closest('[data-act]');
     if (!act) return;
     const row = act.closest('.adm-m');
-    if (String(row.dataset.id).startsWith('L')) { const lm = liveMsgsOf(t.id).concat(t.msgs.filter(isCopyMsg).flatMap(x => liveCopyMsgs(t.id, x))).find(x => x.id === row.dataset.id); if (!lm) return; if (act.dataset.act === 'quote') quoteMsg(t, lm); else if (act.dataset.act === 'edit') startEdit(t, lm, row); else if (act.dataset.act === 'del') askDelete(t, lm, row); return; }
+    if (String(row.dataset.id).startsWith('L')) { const lm = liveMsgsOf(t.id).concat(copiedOf(t.id, t.msgs)).find(x => x.id === row.dataset.id); if (!lm) return; if (act.dataset.act === 'quote') quoteMsg(t, lm); else if (act.dataset.act === 'edit') startEdit(t, lm, row); else if (act.dataset.act === 'del') askDelete(t, lm, row); return; }
     const id = row.dataset.id === 'o' ? 'o' : +row.dataset.id;
     const m = id === 'o' ? (info[t.id] || {}).origin : t.byId.get(id);
     if (!m) return;

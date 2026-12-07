@@ -1,1 +1,1 @@
-{"version": "1.8.2", "notes": "Big fix: one deleted chat in your list stopped ALL chats updating; auto-add now finds new public / private messages reliably"}
+{"version": "1.8.3", "notes": "Fix: live chat messages no longer show twice (the copy into AniList is never posted twice; doubles already in a chat show once)"}
