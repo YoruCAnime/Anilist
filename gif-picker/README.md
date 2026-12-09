@@ -11,6 +11,7 @@ toolbar instead. Search, see the results as previews, tap one, and `img(link)` i
 - **YouTube** search (no login): watch a video right in the picker first, then add it as `youtube(link)`
 - **Pick several** at once and add them in one go, side by side or one per line
 - **Any size**: original, 150 to 1000 px, quarter / half / full width, or your own number
+- **Long strips** (manhwa / webtoon pages) are added at a smaller width by themselves, or at the width you pick
 - **Upload your own** GIFs, pictures and videos, one or several at a time: they go into your own public GitHub repos
   and the comment links to them there. **Your uploads** lists them all (from any device) to use again without
   uploading twice
@@ -63,6 +64,7 @@ Already had AniList open? Reload those tabs so the script starts there.
 | **Scroll down** | Loads more. |
 | **Magnifier** on a preview | Shows it big first, with a link to where it came from. |
 | **Size** | Original, 150 / 220 / 250 / 300 / 400 / 500 / 600 / 800 / 1000 px, quarter / half / full width, or **Custom px** (type any width). |
+| **Long strips** | Width for pictures at least twice as tall as wide (manhwa / webtoon pages), so they don't fill the whole comment. **Auto**: 350 px, or 300 px for very long ones. **Same as Size**: like any other picture. Or pick 200 to 500 px, or quarter to full width. Other pictures and GIFs are not changed. |
 | **Spoiler** | Adds it as `~!img(...)!~`. |
 | **Centre** | Adds it as `~~~img(...)~~~`. |
 | **Pick several** | Taps number the pictures 1, 2, 3… instead of adding them. The bar at the bottom shows your picks (tap one there to unpick it); **Add N** puts them all in at once. Picks stay while you search for something else. On PC, Ctrl / Shift-click picks even with this off. |

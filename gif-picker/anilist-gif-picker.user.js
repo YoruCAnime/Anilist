@@ -2,7 +2,7 @@
 // @name         AniList GIF & Picture Picker
 // @namespace    exos.anilist.gifpicker
 // @author       YoruC
-// @version      1.5.9
+// @version      1.6.0
 // @description  A GIF button in AniList's comment toolbar: search Tenor GIFs, SFW booru pictures (Safebooru, Konachan.net) and YouTube videos, or upload your own GIFs and videos to your GitHub repos, see previews and tap one (or pick several) to put img(link) into your comment, at the size you choose. Works in Tampermonkey on PC and on Firefox for Android.
 // @match        https://anilist.co/*
 // @grant        GM_xmlhttpRequest
@@ -52,6 +52,8 @@
 // 1.5.8: Spoiler with Under each other: all of them share ONE spoiler, still one per line (it was one spoiler each).
 // 1.5.9: a short "no" from GitHub (403 with a good token: rate limit / hiccup) is sent again by itself (after 6 s,
 //        then 12 s) instead of the wrong "token is not allowed to write"; that message is kept for real token trouble.
+// 1.6.0: Long strips (manhwa / webtoon pages, at least twice as tall as wide) are added at a width of their own:
+//        Auto (350 px, 300 px for very long ones) or the width picked under "Long strips"; other pictures unchanged.
 // - AniList's img( ) ends at the first ")", and ~! !~ is its spoiler, so ( ) ! ~ ' * and spaces in a link are
 //   written percent-encoded (same picture, spelled safely).
 (function () {
@@ -285,6 +287,26 @@
     return px >= 10 && px <= 5000 ? 'img' + px : 'img';
   }
 
+  // Long strips (manhwa / webtoon pages: at least twice as tall as wide) fill the comment's width at Original size and
+  // run on for screens. o.strip: 'auto' (default) = 350 px wide, 300 px from 3 times as tall, never wider than the
+  // picture itself or than a smaller px Size; 'off' = like any picture; 'img300' / 'img40%' ... = that width.
+  // The picture's real width / height (it.nw, it.nh) come from the load check before it is added.
+  const STRIP_RATIO = 2;
+  function isStrip(it) {
+    const w = +it.nw || +it.w || 0, h = +it.nh || +it.h || 0;
+    return !it.video && !it.yt && w > 0 && h / w >= STRIP_RATIO;
+  }
+  function stripTag(it, o) {
+    const s = o.strip || 'auto';
+    if (s === 'off' || !isStrip(it)) return '';
+    if (s !== 'auto') return /^img\d+%?$/.test(s) ? s : '';
+    const w = +it.nw || +it.w, h = +it.nh || +it.h;
+    const px = h / w < 3 ? 350 : 300;
+    const m = sizeTag(o).match(/^img(\d+)$/);
+    if (m && +m[1] <= px) return '';
+    return w > px ? 'img' + px : 'img';
+  }
+
   // several pictures: side by side (one line) or one per line; Centre wraps them all once.
   // AniList turns ~~~ ~~~ into centre BEFORE it looks for ~! !~ and ends the centre at the first ~~~, so
   // "~~~~!img()!~~~~" lost a ~ of the spoiler: Centre + Spoiler needs a space between them.
@@ -307,7 +329,9 @@
       if (!fits) tag = 'img' + fit + '%';
     }
     // a YouTube video is youtube(link): a full-width player, so it always gets a line of its own
-    const one = it => (it.yt ? 'youtube(' : it.video ? 'webm(' : tag + '(') + safeUrl(it.url) + ')';
+    // a long strip on a line of its own gets its own width (a side by side group keeps the shared row size)
+    const group = side && pics > 1;
+    const one = it => (it.yt ? 'youtube(' : it.video ? 'webm(' : ((!group && stripTag(it, o)) || tag) + '(') + safeUrl(it.url) + ')';
     let all;
     if (side) {
       all = items.map((it, i) => (i ? (it.yt || items[i - 1].yt ? '\n' : ' ') : '') + one(it)).join('');
@@ -549,11 +573,11 @@
   tenor.booru = false; safebooru.booru = true; konachan.booru = true;
   const SOURCES = [tenor, safebooru, konachan, youtube];
 
-  if (TEST) { TEST.api = { parseYouTube, ytIdOf, request, requestFull, ghCheck, ghUpload, ghList, blobSha, upTime, upTitle, fileName, ghConf, isVideoFile, isPicFile, parseTenor, tenorMoreTerms, resolveTags, tagCount, SOURCES, aniCode, sizeTag, safeUrl, wordsOf, objectAt }; return; }
+  if (TEST) { TEST.api = { parseYouTube, ytIdOf, request, requestFull, ghCheck, ghUpload, ghList, blobSha, upTime, upTitle, fileName, ghConf, isVideoFile, isPicFile, parseTenor, tenorMoreTerms, resolveTags, tagCount, SOURCES, aniCode, sizeTag, stripTag, isStrip, safeUrl, wordsOf, objectAt }; return; }
 
   // ---------- settings ----------
   const S = Object.assign({
-    mode: 'gif', size: 'img', px: 350, spoiler: false, center: false, keepOpen: false, multi: false, side: true, lastQ: '',
+    mode: 'gif', size: 'img', px: 350, strip: 'auto', spoiler: false, center: false, keepOpen: false, multi: false, side: true, lastQ: '',
     on: { tenor: true, safebooru: true, konachan: true, youtube: true },
   }, store.get('settings', {}) || {});
   S.on = Object.assign({ tenor: true, safebooru: true, konachan: true, youtube: true }, S.on || {});
@@ -828,11 +852,13 @@
       const done = ok => { clearTimeout(t); m.onload = m.onerror = m.onloadedmetadata = null; if (video) { m.removeAttribute('src'); m.load(); } res(ok); };
       const t = setTimeout(() => done(false), video ? 25000 : 15000);
       if (video) { m.muted = true; m.preload = 'metadata'; m.onloadedmetadata = () => done(m.videoWidth > 0 || m.duration > 0); }
-      else m.onload = () => done(m.naturalWidth > 0);
+      else m.onload = () => done(m.naturalWidth > 0 && { w: m.naturalWidth, h: m.naturalHeight });
       m.onerror = () => done(false);
       m.src = url;
     });
   }
+  // keeps the real width / height the load check saw (a long strip is sized by them)
+  const noteDims = (it, d) => { if (d && d.w) { it.nw = d.w; it.nh = d.h; } return it; };
 
   // ---------- the picker ----------
   let P = null; // the open picker
@@ -871,6 +897,15 @@
     px.addEventListener('keydown', e => e.stopPropagation());
     showPx();
     const sizeLabel = el('label', {}, 'Size ', size, px);
+    // Long strips (manhwa / webtoon pages) have a width of their own
+    const STRIPS = [['auto', 'Auto'], ['off', 'Same as Size'], ['img200', '200 px'], ['img250', '250 px'], ['img300', '300 px'],
+      ['img350', '350 px'], ['img400', '400 px'], ['img500', '500 px'], ['img25%', 'Quarter width'], ['img35%', '35 %'],
+      ['img50%', 'Half width'], ['img65%', '65 %'], ['img80%', '80 %'], ['img100%', 'Full width']];
+    const strip = el('select', { title: 'Width of long strip pictures (manhwa / webtoon pages, at least twice as tall as wide). Auto = about 300 to 350 px' },
+      ...STRIPS.map(([v, t]) => el('option', { value: v }, t)));
+    strip.value = STRIPS.some(s => s[0] === S.strip) ? S.strip : 'auto';
+    strip.addEventListener('change', () => { S.strip = strip.value; saveSettings(); });
+    const stripLabel = el('label', { class: 'gp-strip' }, 'Long strips ', strip);
     const box = (k, label, after) => {
       const c = el('input', { type: 'checkbox' });
       c.checked = !!S[k];
@@ -904,7 +939,7 @@
       el('div', { class: 'gp-top' },
         el('div', { class: 'gp-row' }, q, go, upBtn, x),
         el('div', { class: 'gp-row' }, seg, ...SOURCES.map(s => chips[s.id])),
-        el('div', { class: 'gp-opts' }, sizeLabel, box('spoiler', 'Spoiler'), box('center', 'Centre'), multiBox, layout, box('keepOpen', 'Keep open after adding')),
+        el('div', { class: 'gp-opts' }, sizeLabel, stripLabel, box('spoiler', 'Spoiler'), box('center', 'Centre'), multiBox, layout, box('keepOpen', 'Keep open after adding')),
         status),
       wrap, tray);
     const ov = el('div', { class: 'gp-ov', onclick: e => { if (e.target === ov) closePicker(); } }, panel);
@@ -920,7 +955,7 @@
       segGif.classList.toggle('on', st.mode === 'gif');
       segPic.classList.toggle('on', st.mode === 'picture');
       segYt.classList.toggle('on', st.mode === 'youtube');
-      sizeLabel.hidden = st.mode === 'youtube'; // a YouTube player has no width setting
+      sizeLabel.hidden = stripLabel.hidden = st.mode === 'youtube'; // a YouTube player has no width setting
       q.placeholder = st.mode === 'youtube' ? 'Search YouTube, e.g. spice and wolf opening' : 'Search GIFs / pictures, e.g. spice and wolf holo';
       grid.classList.toggle('gp-ytgrid', st.mode === 'youtube');
       for (const s of SOURCES) {
@@ -1038,6 +1073,7 @@
       if (t) t.classList.remove('busy');
       if (!P || P.st !== st) return;
       if (!ok) { if (t) t.classList.add('bad'); toast('That one will not load from its site, pick another'); return; }
+      noteDims(it, ok);
       if (!insertText(st.ta, aniCode([it], S))) { toast('The comment box is gone, open the picker from the box again'); return; }
       added([it]);
     }
@@ -1050,6 +1086,7 @@
       const ok = await Promise.all(list.map(it => (it.yt ? true : loads(it.url, it.video))));
       if (!P || P.st !== st) return;
       for (const b of btns) b.disabled = false;
+      list.forEach((it, i) => noteDims(it, ok[i]));
       const good = list.filter((it, i) => ok[i]);
       const bad = list.length - good.length;
       for (const t of panel.querySelectorAll('.gp-tile')) if (list.some((it, i) => !ok[i] && it.url === t.gpUrl)) t.classList.add('bad');
@@ -1259,8 +1296,10 @@
         say((done.length > reused ? 'Uploaded ' + (done.length - reused) + ' in ' + Math.max(1, Math.round(upLog.totalMs / 1000)) + ' s' : 'Already in your repo') + '. Adding to your comment…', 'good');
         // GitHub's raw links answer within seconds of the upload: wait briefly so the comment never gets a dead link
         await Promise.all(done.filter(it => it.fresh).map(async it => {
-          for (let i = 0; i < 4; i++) { if (await loads(it.url + (i ? '?t=' + i : ''), vid)) return; await new Promise(r => setTimeout(r, 1500)); }
+          for (let i = 0; i < 4; i++) { const d = await loads(it.url + (i ? '?t=' + i : ''), vid); if (d) { noteDims(it, d); return; } await new Promise(r => setTimeout(r, 1500)); }
         }));
+        // one that was already in the repo is measured too (a long strip gets its own width)
+        if (!vid) await Promise.all(done.filter(it => !it.fresh && !it.nw).map(async it => noteDims(it, await loads(it.url))));
         deliverUploads(done.map(it => Object.assign({}, it, { fresh: undefined, sha: undefined, i: undefined, t: undefined })), failed, v, reused);
       });
       body.append(
