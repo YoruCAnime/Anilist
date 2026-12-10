@@ -2,7 +2,7 @@
 // @name         AniList EXP Bar
 // @namespace    yoruc.anilist.expbar
 // @author       YoruC
-// @version      1.3.0
+// @version      1.4.0
 // @description  Turns your reading and watching into EXP: levels up to 99 and beyond, anime character badges, daily quests, streaks and an EXP bar beside your own profile
 // @match        https://anilist.co/*
 // @grant        GM_getValue
@@ -528,7 +528,7 @@
   }
   function loadLedger() { try { return JSON.parse(gmGet(key('ledger'), '{}')) || {}; } catch (e) { return {}; } }
   let state = null;
-  let cfg = { side: 'left', popup: true, open: false, bg: true };
+  let cfg = { side: 'left', popup: true, open: false, bg: true, face: '' };
 
   /* ---------- AniList requests: the site's own address first (no API budget), the public API as a spare ---------- */
   function siteToken() {
@@ -644,8 +644,11 @@
     if (document.getElementById(STYLE)) return;
     const s = document.createElement('style');
     s.id = STYLE;
-    s.textContent = `
-#${ROOT}{margin:0 0 25px;font-family:inherit;color:rgb(var(--color-text,159,173,189));font-size:1.3rem;line-height:1.35}
+    s.textContent = `@import url('https://fonts.googleapis.com/css2?family=Mochiy+Pop+One&family=Zen+Maru+Gothic:wght@400;500;700&display=swap');
+#${ROOT},#${ROOT} button,#expbar-pop{font-family:'Zen Maru Gothic',Overpass,-apple-system,'Segoe UI',sans-serif}
+#${ROOT} .xb-lv,#${ROOT} .xb-rank,#${ROOT} .xb-h,#${ROOT} .xb-gh,#${ROOT} .xb-nums b,#${ROOT} .xb-next b,#${ROOT} .xb-qr,#${ROOT} .xb-streak,#${ROOT} .xb-bt b,#${ROOT} .xb-gain,#expbar-pop b
+{font-family:'Mochiy Pop One','Zen Maru Gothic',Overpass,sans-serif;font-weight:400}
+#${ROOT}{margin:0 0 25px;color:rgb(var(--color-text,159,173,189));font-size:1.3rem;line-height:1.35}
 #${ROOT} .xb-box{background:rgb(var(--color-foreground,21,31,46));border-radius:4px;padding:14px 16px;position:relative;overflow:hidden;box-sizing:border-box}
 #${ROOT} .xb-bg{position:absolute;top:0;right:0;width:210px;height:315px;max-width:50%;background-size:cover;background-position:50% 0;pointer-events:none;z-index:0}
 #${ROOT} .xb-bg::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgb(var(--color-foreground,21,31,46)) 0,rgba(var(--color-foreground,21,31,46),0) 55%),linear-gradient(0deg,rgb(var(--color-foreground,21,31,46)) 0,rgba(var(--color-foreground,21,31,46),0) 45%)}
@@ -716,6 +719,9 @@
 #${ROOT}:not(.is-gutter) .xb-blist{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px 14px}
 #${ROOT}:not(.is-gutter) .xb-box.has-bg{padding-right:216px;min-height:315px}
 @media (max-width:760px){#${ROOT}:not(.is-gutter) .xb-box.has-bg{padding-right:16px;min-height:0}#${ROOT}:not(.is-gutter) .xb-bg{opacity:.28}}
+#${ROOT} .is-pick{cursor:pointer}
+#${ROOT} img.xb-b.is-face{box-shadow:0 0 0 2px #fff,0 0 8px 2px rgba(255,255,255,.55)}
+#${ROOT} .xb-sp.is-face{filter:drop-shadow(0 0 4px #fff)}
 #${ROOT} .xb-more{border:0;background:none;color:rgb(var(--color-blue,61,180,242));cursor:pointer;font-size:1.1rem;padding:0;font-family:inherit}
 #${ROOT} .xb-quote{margin-top:12px;font-size:1.2rem;font-style:italic;color:rgb(var(--color-text-lighter,146,153,161))}
 #${ROOT} .xb-barwrap{position:relative}
@@ -810,9 +816,12 @@
     return root;
   }
   function badgeNode(b, has, title) {
-    const img = el('img', { class: 'xb-b' + (has ? '' : ' is-locked'), src: b.i, alt: '', loading: 'lazy', title: title });
-    if (!b.t) return img;
-    return el('span', { class: 'xb-sp xb-t' + b.t + (has ? '' : ' is-locked'), title: title }, [img]);
+    const mine = has && cfg.face === b.k;
+    if (has) title += mine ? ' · shown next to your level (click: back to automatic)' : ' · click to show it next to your level';
+    const img = el('img', { class: 'xb-b' + (has ? ' is-pick' : ' is-locked') + (mine ? ' is-face' : ''), src: b.i, alt: '', loading: 'lazy', title: title });
+    const node = b.t ? el('span', { class: 'xb-sp xb-t' + b.t + (has ? ' is-pick' : ' is-locked') + (mine ? ' is-face' : ''), title: title }, [img]) : img;
+    if (has) node.addEventListener('click', () => { cfg.face = mine ? '' : b.k; gmSet('exp:cfg', JSON.stringify(cfg)); render(); });
+    return node;
   }
   function clock(secs) { return Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0'); }
   function untilMidnight() {
@@ -826,8 +835,10 @@
     if (!root || !state) return;
     const v = view(state, Date.now());
     const owned = BADGES.filter((b) => state.badges[b.k]);
-    const face = v.badge
-      ? el('img', { class: 'xb-face', src: v.badge.i, alt: '', title: v.badge.n + ' (' + v.badge.c + ')' })
+    const chosen = cfg.face && state.badges[cfg.face] ? BADGES.find((b) => b.k === cfg.face) : null;
+    const fb = chosen || v.badge;
+    const face = fb
+      ? el('img', { class: 'xb-face', src: fb.i, alt: '', title: fb.n + ' (' + fb.c + ')' + (chosen ? '' : ' · click any badge you own to show it here') })
       : el('div', { class: 'xb-face xb-none', text: 'Lv', title: 'Your first picture badge comes at level 10' });
     const quests = v.day.q.map((q, i) => {
       const val = Math.min(questValue(v.day, q), q.n), done = v.day.qd[i];

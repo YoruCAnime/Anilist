@@ -22,7 +22,8 @@ skill (level 99 = 13,034,431 EXP), and an EXP bar sits beside your own profile.
 - **39 of them are special milestone badges**: hexagons with a bronze, silver, gold, diamond or prismatic ring for
   chapters read, episodes watched, daily quests done, manga finished, anime finished and streaks. Everything counts
   from the day you install it, never your old list.
-  The newest level badge is the picture next to your level. **All badges** opens the guide: every badge with its
+  The newest level badge is the picture next to your level; **click any badge you own** to show that one instead
+  (click it again for automatic). **All badges** opens the guide: every badge with its
   picture, what it needs (which level, how many quests, chapters ...) and how far you are
 - **3 easy daily quests**, new every midnight: read or watch a few, like activities, look at anime or manga pages,
   try different series ... each pays a little bonus EXP, all three pay a bonus on top
@@ -34,6 +35,8 @@ skill (level 99 = 13,034,431 EXP), and an EXP bar sits beside your own profile.
 
 It finds your account by itself and starts at level 1 on the day you install it. Your progress is kept in
 Tampermonkey's storage on your browser.
+
+It uses two anime-style fonts from Google Fonts (Mochiy Pop One, Zen Maru Gothic).
 
 It is light: nothing runs in background tabs, it asks AniList for your newest activity once a minute while an
 AniList tab is in front, and the bar is only drawn on your own profile.
