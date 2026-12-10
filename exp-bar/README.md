@@ -17,8 +17,11 @@ skill (level 99 = 13,034,431 EXP), and an EXP bar sits beside your own profile.
   finishing a series. It is a slow grind on purpose
 - **"Level 60 in about 34 chapters or 10 episodes"**: always shows how far the next level is
 - **A funny anime-style line on every level-up**
-- **56 picture badges** of anime characters: one every 10 levels, **Holo at level 99**, a new one every 10 levels
-  after that (109, 119, ...), and many more for challenges (1,000 chapters, 50 chapters in a day, streaks, quests ...).
+- **77 picture badges** of anime characters: one every 10 levels, **Holo at level 99**, a new one every 10 levels
+  after that (109, 119, ...), and challenge badges (50 chapters in a day, likes, night reading ...).
+- **39 of them are special milestone badges**: hexagons with a bronze, silver, gold, diamond or prismatic ring for
+  chapters read, episodes watched, daily quests done, manga finished, anime finished and streaks. Everything counts
+  from the day you install it, never your old list.
   The newest level badge is the picture next to your level. **All badges** opens the guide: every badge with its
   picture, what it needs (which level, how many quests, chapters ...) and how far you are
 - **3 easy daily quests**, new every midnight: read or watch a few, like activities, look at anime or manga pages,
@@ -26,6 +29,8 @@ skill (level 99 = 13,034,431 EXP), and an EXP bar sits beside your own profile.
 - **Streak**: every day in a row with EXP adds +1 % EXP, up to +10 %
 - **Drop curse**: dropping a series costs you 10 % of your EXP for the next 20 minutes
 - After level 99 every level costs 400,000 EXP
+
+![Special milestone badges](badges.png)
 
 It finds your account by itself and starts at level 1 on the day you install it. Your progress is kept in
 Tampermonkey's storage on your browser.
