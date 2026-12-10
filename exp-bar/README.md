@@ -9,6 +9,8 @@ skill (level 99 = 13,034,431 EXP), and an EXP bar sits beside your own profile.
 
 - **EXP bar** in the empty margin beside your profile (left by default, the ⇄ button moves it to the right). It
   only shows on your own profile, stays in view while you scroll and keeps clear of everything else on the page
+- **A random anime girl picture** at the top of the panel, a new one on every page load: taken from your own
+  favourite characters when you have a few female ones, else from a built-in set (Tampermonkey's menu switches it off)
 - **Live**: it reads your own list activity, so chapters and episodes count wherever you track them
   (AniList itself, a tracker, your phone). What you read while AniList was closed is counted the next time you open it
 - **600 EXP per chapter, 2,000 per episode** (a 24-minute one; longer and shorter episodes scale), **5,000** for
@@ -37,6 +39,7 @@ AniList tab is in front, and the bar is only drawn on your own profile.
    and click **Install** on Tampermonkey's page.
 3. Reload your AniList tabs and open your profile.
 
-Tampermonkey's menu has two switches: move the bar to the other side, and level-up notes on / off.
+Tampermonkey's menu has three switches: move the bar to the other side, background picture on / off, and
+level-up notes on / off.
 
 Badge pictures are small crops of the characters' AniList pictures; the characters belong to their creators.

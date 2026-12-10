@@ -2,7 +2,7 @@
 // @name         AniList EXP Bar
 // @namespace    yoruc.anilist.expbar
 // @author       YoruC
-// @version      1.0.1
+// @version      1.1.0
 // @description  Turns your reading and watching into EXP: levels up to 99 and beyond, anime character badges, daily quests, streaks and an EXP bar beside your own profile
 // @match        https://anilist.co/*
 // @grant        GM_getValue
@@ -456,6 +456,8 @@
    * Browser part
    * ===================================================================================================== */
   const ROOT = 'expbar', STYLE = 'expbar-style';
+  const BG_PRE = 'https://s4.anilist.co/file/anilistcdn/character/large/';
+  const BG_DEFAULT = ["b7373-1BH0gELuZmHD.jpg", "b89361-tq8PQQ4MmF0M.png", "b138100-4Li0tWRCa5bQ.png", "b126824-MqsCncTO1qpv.png", "b127292-MAWgxbS0Cbrs.png", "b176754-PCnpqIOkjhFk.png", "b88572-IzTwXEHSobRs.jpg", "b67067-gqhgjlni0Bcf.png", "b138102-ZOAu9jI2d5ke.png", "b127222-Jh5hhP7vZ7s1.png", "b191241-FaDEXRL1CgJr.png", "b183965-uGFohBjlFoTp.png", "b65865-AC0ru7cDXUgK.png", "b161742-5YJ759FUsZNf.png", "b65259-rKR5JNNWyRC0.jpg", "b137080-UHcynYNjb5ZU.png", "b148740-ceAibPxLW8rR.png", "b34470-Jw2LXZBL5R8i.png", "b141061-jqIhB9jmClQ3.png", "b67069-6B3xnHfJUO0F.png", "b251-8DTaCNkSvBQ8.png", "b127603-CixEdBk9ItUU.png", "b46163-FNug6cIPWxYk.png", "b46165-0SB7Je2kSwnb.png", "b222594-24Jn7qlI5spH.png", "b129840-B2CVE0TIcKpT.png", "b307378-kxTiUmY9GDFd.png", "b307388-SrGnoWDfqZHq.png", "b70069-DEV7X6o2L7oG.jpg", "b6977-rCtlFRoYgE07.png"];
   const gmGet = (k, d) => { try { const v = GM_getValue(k); return v === undefined ? d : v; } catch (e) { return d; } };
   const gmSet = (k, v) => { try { GM_setValue(k, v); } catch (e) { /* storage off */ } };
 
@@ -492,7 +494,7 @@
   }
   function loadLedger() { try { return JSON.parse(gmGet(key('ledger'), '{}')) || {}; } catch (e) { return {}; } }
   let state = null;
-  let cfg = { side: 'left', popup: true, open: false };
+  let cfg = { side: 'left', popup: true, open: false, bg: true };
 
   /* ---------- AniList requests: the site's own address first (no API budget), the public API as a spare ---------- */
   function siteToken() {
@@ -532,6 +534,27 @@
     return id;
   }
 
+  // Background picture: one random girl per page load, from your own favourite characters when you have a few.
+  let bgUrl = '';
+  function bgPick() {
+    if (bgUrl) return bgUrl;
+    let pool = [];
+    try { const saved = JSON.parse(gmGet(key('bg'), 'null')); if (saved && saved.list) pool = saved.list; } catch (e) { /* none */ }
+    if (pool.length < 4) pool = BG_DEFAULT.map((x) => BG_PRE + x);
+    bgUrl = pool[Math.floor(Math.random() * pool.length)];
+    return bgUrl;
+  }
+  async function bgRefresh(uid) {
+    let saved = null;
+    try { saved = JSON.parse(gmGet(key('bg'), 'null')); } catch (e) { saved = null; }
+    if (saved && Date.now() - saved.at < 7 * 86400000) return;
+    gmSet(key('bg'), JSON.stringify({ at: Date.now(), list: (saved && saved.list) || [] }));      // one try a week, even if it fails
+    const d = await gql('query($u:Int){User(id:$u){favourites{characters(perPage:25){nodes{gender image{large}}}}}}', { u: uid });
+    const nodes = (d.User && d.User.favourites && d.User.favourites.characters && d.User.favourites.characters.nodes) || [];
+    const list = nodes.filter((c) => c && c.gender === 'Female' && c.image && /^https:\/\/s4\.anilist\.co\//.test(c.image.large || '')).map((c) => c.image.large);
+    gmSet(key('bg'), JSON.stringify({ at: Date.now(), list }));
+  }
+
   let busy = false, nextPoll = 0;
   async function poll(soon) {
     if (busy || document.hidden || !who) return;
@@ -544,6 +567,7 @@
     try {
       const uid = await userId();
       if (!uid) return;
+      if (cfg.bg) bgRefresh(uid).catch(() => {});
       const st0 = loadState();
       const seed = !st0.seeded;
       const since = (seed ? Math.floor(now / 1000) : st0.lastAt) - 86400;
@@ -589,6 +613,16 @@
     s.textContent = `
 #${ROOT}{margin:0 0 25px;font-family:inherit;color:rgb(var(--color-text,159,173,189));font-size:1.3rem;line-height:1.35}
 #${ROOT} .xb-box{background:rgb(var(--color-foreground,21,31,46));border-radius:4px;padding:14px 16px;position:relative;overflow:hidden;box-sizing:border-box}
+#${ROOT} .xb-bg{position:absolute;top:0;right:0;width:210px;height:315px;max-width:50%;background-size:cover;background-position:50% 0;pointer-events:none;z-index:0}
+#${ROOT} .xb-bg::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgb(var(--color-foreground,21,31,46)) 0,rgba(var(--color-foreground,21,31,46),0) 55%),linear-gradient(0deg,rgb(var(--color-foreground,21,31,46)) 0,rgba(var(--color-foreground,21,31,46),0) 45%)}
+#${ROOT} .xb-box.has-bg>*:not(.xb-bg){position:relative;z-index:1}
+#${ROOT} .xb-box.has-bg>.xb-side{position:absolute;z-index:2;text-shadow:0 1px 3px #000}
+#${ROOT}.is-gutter .xb-bg{position:relative;width:auto;max-width:none;height:215px;margin:-12px -12px -40px;border-radius:4px 4px 0 0;background-position:50% 8%}
+#${ROOT}.is-gutter .xb-bg::after{background:linear-gradient(180deg,rgba(var(--color-foreground,21,31,46),0) 55%,rgb(var(--color-foreground,21,31,46)) 100%)}
+#${ROOT}.is-gutter .xb-box.has-bg .xb-top{flex-direction:row;text-align:left;gap:9px;align-items:flex-end;flex-wrap:wrap}
+#${ROOT}.is-gutter .xb-box.has-bg .xb-face{width:48px;height:48px}
+#${ROOT}.is-gutter .xb-box.has-bg .xb-lv{font-size:1.8rem;text-shadow:0 1px 4px rgba(0,0,0,.9)}
+#${ROOT}.is-gutter .xb-box.has-bg .xb-streak{flex-basis:100%;text-align:center}
 #${ROOT} .xb-top{display:flex;align-items:center;gap:12px}
 #${ROOT} .xb-face{width:46px;height:46px;border-radius:50%;object-fit:cover;flex:none;box-shadow:0 0 0 2px #e8b84a,0 0 10px rgba(232,184,74,.45)}
 #${ROOT} .xb-face.xb-none{display:grid;place-items:center;background:rgba(232,184,74,.12);color:#e8b84a;font-weight:700;font-size:1.5rem}
@@ -622,7 +656,7 @@
 #${ROOT} .xb-quote{margin-top:12px;font-size:1.2rem;font-style:italic;color:rgb(var(--color-text-lighter,146,153,161))}
 #${ROOT} .xb-barwrap{position:relative}
 #${ROOT} .xb-qn{white-space:nowrap;color:rgb(var(--color-text-lighter,146,153,161))}
-#${ROOT} .xb-gain{position:absolute;right:0;top:-6px;text-shadow:0 1px 3px rgba(0,0,0,.8);color:#7bd88f;font-weight:700;font-size:1.4rem;pointer-events:none;animation:xb-up 2.6s ease-out forwards}
+#${ROOT} .xb-gain{position:absolute;right:6px;top:-3px;font-size:1.2rem !important;text-shadow:0 1px 3px rgba(0,0,0,.8);color:#7bd88f;font-weight:700;font-size:1.4rem;pointer-events:none;animation:xb-up 2.6s ease-out forwards}
 @keyframes xb-up{0%{opacity:0;transform:translateY(8px)}15%{opacity:1}100%{opacity:0;transform:translateY(-22px)}}
 #expbar-pop{position:fixed;left:50%;top:74px;transform:translateX(-50%);z-index:9000;pointer-events:none;display:flex;align-items:center;gap:12px;
  max-width:min(460px,92vw);padding:12px 18px;border-radius:10px;background:rgba(16,22,34,.96);color:#edf1f5;font-size:14px;line-height:1.35;
@@ -747,7 +781,8 @@
     const curse = v.cursed ? el('div', { class: 'xb-curse' }) : null;
     const bonus = [];
     if (v.streakPct) bonus.push('streak +' + v.streakPct + ' %');
-    const box = el('div', { class: 'xb-box' + (v.cursed ? ' is-cursed' : '') }, [
+    const box = el('div', { class: 'xb-box' + (v.cursed ? ' is-cursed' : '') + (cfg.bg ? ' has-bg' : '') }, [
+      cfg.bg ? el('div', { class: 'xb-bg', style: 'background-image:url("' + bgPick() + '")' }) : null,
       side,
       el('div', { class: 'xb-top' }, [face,
         el('div', { class: 'xb-grow' }, [
@@ -832,6 +867,7 @@
     } catch (e) { /* no listener: this tab still works */ }
     try {
       GM_registerMenuCommand('Move the EXP bar to the other side', () => { cfg.side = cfg.side === 'right' ? 'left' : 'right'; gmSet('exp:cfg', JSON.stringify(cfg)); unmount(); render(); });
+      GM_registerMenuCommand('Background picture on / off', () => { cfg.bg = !cfg.bg; gmSet('exp:cfg', JSON.stringify(cfg)); render(); });
       GM_registerMenuCommand('Level-up notes on / off', () => { cfg.popup = !cfg.popup; gmSet('exp:cfg', JSON.stringify(cfg)); });
     } catch (e) { /* no menu */ }
     return true;
