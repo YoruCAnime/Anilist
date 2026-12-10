@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AniList Tracker
 // @namespace    yoruc.anilist.tracker
-// @version      5.4.0
+// @version      5.5.0
 // @description  Daily / weekly / watching board on your AniList profile: what airs today, this week, what you need to catch up on, one-click +1. Other people's profiles show what they are watching.
 // @author       YoruC
 // @license      MIT
@@ -24,6 +24,12 @@
  * INSTALL
  *   Install Tampermonkey, then open the @downloadURL link above: Tampermonkey shows an Install button.
  *   It finds your AniList name by itself (the account you are logged in with); updates come by themselves.
+ *
+ * WHAT CHANGED IN 5.5
+ *   - Shows you PAUSED or DROPPED that are still airing stay on your own Today and Week tabs, dimmed, with the
+ *     cover label "Paused at EP 8" / "Dropped at EP 8" (the episode you stopped at). No +1 on them; the three
+ *     dots still open the editor, so you can set one back to Watching. They are not in Catch up, All or the
+ *     Airing box, and never on other people's boards. CONFIG.showStopped = false turns it off.
  *
  * WHAT CHANGED IN 5.4
  *   - "Airing" box in the left column of your own profile, under your bio (like AniList's home-page Airing):
@@ -84,6 +90,9 @@
     countdownSource: "anilist",
     // How long the AnimeCountdown calendar is reused before it's downloaded again.
     animeCountdownCacheMinutes: 30,
+    // Your own board: shows you paused or dropped that are STILL AIRING stay on Today / Week, dimmed, with
+    // "Paused at EP n" / "Dropped at EP n" on the cover. false = only your Watching list, as before.
+    showStopped: true,
     // Your own profile: an "Airing" box in the left column (under your bio) with every show on your Watching list
     // that is still airing. Aired today / yesterday first, then the next to air. Red bar = episodes not watched.
     airingPanel: true,
@@ -123,8 +132,8 @@
   ];
 
   const LIST_QUERY = `
-    query ($userName: String) {
-      MediaListCollection(userName: $userName, type: ANIME, status: CURRENT) {
+    query ($userName: String, $statuses: [MediaListStatus]) {
+      MediaListCollection(userName: $userName, type: ANIME, status_in: $statuses) {
         lists {
           name
           status
@@ -261,7 +270,7 @@
   }
 
   function cacheKey(user) {
-    return "aca-cache-v4:" + user.toLowerCase();
+    return "aca-cache-v5:" + user.toLowerCase();
   }
 
   function readCache(user) {
@@ -319,16 +328,22 @@
     const cached = readCache(user);
     if (cached) return cached;
 
-    const listData = await gql(LIST_QUERY, { userName: user });
+    const listData = await gql(LIST_QUERY, {
+      userName: user,
+      statuses: CONFIG.showStopped ? ["CURRENT", "PAUSED", "DROPPED"] : ["CURRENT"],
+    });
     const lists = (listData.MediaListCollection && listData.MediaListCollection.lists) || [];
     const entries = [];
     const seen = new Set();
     for (const list of lists) {
       if (list.isCustomList) continue;
-      if (list.status && list.status !== "CURRENT") continue;
       for (const entry of list.entries || []) {
         const id = entry.media && entry.media.id;
         if (!id || seen.has(id)) continue;
+        const st = entry.status || list.status || "CURRENT";
+        if (st !== "CURRENT" && st !== "PAUSED" && st !== "DROPPED") continue;
+        // Paused / dropped: only shows that are still airing are kept (they can show up on Today / Week).
+        if (st !== "CURRENT" && entry.media.status !== "RELEASING") continue;
         seen.add(id);
         entries.push(entry);
       }
@@ -730,7 +745,8 @@
   }
 
   // simkl: AnimeCountdown map when that source is on, otherwise null.
-  function buildModel(payload, simkl) {
+  // withOff: also keep paused / dropped shows that are still airing (your own board, CONFIG.showStopped).
+  function buildModel(payload, simkl, withOff) {
     const now = Date.now();
     const today = new Date();
     const byId = new Map();
@@ -739,12 +755,16 @@
       const media = entry.media;
       const held = recentSaves.get(media.id);
       const fresh = held && now - held.at < SAVE_HOLD_MS ? held : null;
-      // Just moved off Watching (completed / dropped / paused): hide it right away.
-      if (fresh && fresh.status && fresh.status !== "CURRENT") continue;
+      // A save made a moment ago wins over the fetched list (the public API can lag a little).
+      const listStatus = (fresh && fresh.status) || entry.status || "CURRENT";
+      const off = listStatus === "PAUSED" || listStatus === "DROPPED" ? listStatus : "";
+      // Off Watching: hidden, unless it is paused / dropped, still airing, and this board shows those.
+      if (listStatus !== "CURRENT" && !(off && withOff && media.status === "RELEASING")) continue;
       byId.set(media.id, {
         id: media.id,
         entryId: entry.id,
-        listStatus: entry.status || "CURRENT",
+        listStatus,
+        off,
         score: (fresh ? fresh.score : entry.score) || 0,
         progress: (fresh ? fresh.progress : entry.progress) || 0,
         title: titleOf(media),
@@ -777,7 +797,7 @@
         const list = item.idMal && simkl[String(item.idMal)];
         if (!list || !list.length) continue;
         applyAnimeCountdown(item, list);
-        if (item.fromAC) acMatched += 1;
+        if (item.fromAC && !item.off) acMatched += 1;
       }
     }
 
@@ -789,14 +809,18 @@
       }
     }
 
-    const items = [...byId.values()];
+    const everything = [...byId.values()];
+    // "items" is the Watching list (Catch up, All, counts, the Airing box). Paused / dropped ones only join
+    // Today and Week.
+    const items = everything.filter((i) => !i.off);
+    const offItems = everything.filter((i) => i.off);
     // Work these out once per redraw; sorting and rendering ask for them many times.
-    for (const item of items) {
+    for (const item of everything) {
       item._aired = airedCount(item);
-      item._behind = item._aired == null ? 0 : Math.max(0, item._aired - (item.progress || 0));
+      item._behind = item.off || item._aired == null ? 0 : Math.max(0, item._aired - (item.progress || 0));
     }
 
-    const todayItems = items
+    const todayItems = everything
       .filter((i) => i.todayEps.length)
       .sort((a, b) => todayEpisode(a).airingAt - todayEpisode(b).airingAt);
 
@@ -821,7 +845,7 @@
       const from = dayStart.getTime() / 1000;
       const to = dayEnd.getTime() / 1000;
       const rows = [];
-      for (const item of items) {
+      for (const item of everything) {
         for (const air of item.airings) {
           if (air.airingAt >= from && air.airingAt < to) rows.push({ item, air });
         }
@@ -831,8 +855,8 @@
     }
     const weekCount = week.reduce((n, d) => n + d.rows.length, 0);
 
-    const readyCount = todayItems.filter((i) =>
-      i.todayEps.some((e) => e.airingAt * 1000 <= now && e.episode > i.progress)
+    const readyCount = todayItems.filter(
+      (i) => !i.off && i.todayEps.some((e) => e.airingAt * 1000 <= now && e.episode > i.progress)
     ).length;
 
     let nextUp = null;
@@ -843,6 +867,7 @@
 
     return {
       items,
+      offItems,
       todayItems,
       behindItems,
       allItems,
@@ -906,6 +931,7 @@
   }
 
   function cardState(item, now) {
+    if (item.off) return { cls: "is-off", tag: "off", text: "" };
     const behind = behindOf(item);
     if (behind > 1) return { cls: "is-behind", tag: "behind", text: behind + " behind" };
     if (behind === 1) return { cls: "is-ready", tag: "ready", text: "Ready" };
@@ -1169,6 +1195,13 @@
       #${ROOT} .aca-seen.is-yes { color: var(--green); box-shadow: inset 0 0 0 1px rgba(123, 200, 116, 0.55); }
       #${ROOT} .aca-seen.is-no { color: #ff8fa3; box-shadow: inset 0 0 0 1px rgba(232, 93, 117, 0.6); }
       #${ROOT} .aca-seen.is-wait { color: var(--txt); }
+      #${ROOT} .aca-seen.is-paused { color: var(--gold-hi); box-shadow: inset 0 0 0 1px var(--gold-line); }
+      #${ROOT} .aca-seen.is-dropped { color: #ff9d6c; box-shadow: inset 0 0 0 1px rgba(232, 116, 63, 0.65); }
+      #${ROOT} .aca-seen.is-paused, #${ROOT} .aca-seen.is-dropped { font-size: 8.5px; letter-spacing: 0.03em; overflow: hidden; text-overflow: ellipsis; }
+      /* paused / dropped but still airing: the card is dimmed */
+      #${ROOT} .aca-row.is-off .aca-thumb img { filter: grayscale(0.7) brightness(0.55); }
+      #${ROOT} .aca-row.is-off .aca-name, #${ROOT} .aca-row.is-off .aca-sub, #${ROOT} .aca-row.is-off .aca-prog { opacity: 0.6; }
+      #${ROOT} .aca-row.is-off:hover .aca-thumb img { filter: grayscale(0.3) brightness(0.8); }
       #${ROOT} .aca-thumb .aca-seen { display: none; }
       #${ROOT}[data-layout="cards"] .aca-thumb { position: relative; }
       #${ROOT}[data-layout="cards"] .aca-thumb .aca-seen {
@@ -1177,6 +1210,8 @@
       }
       #${ROOT}[data-layout="cards"] .aca-thumb .aca-seen.is-yes { box-shadow: inset 0 0 0 1px rgba(123, 200, 116, 0.55), 0 2px 6px rgba(0, 0, 0, 0.45); }
       #${ROOT}[data-layout="cards"] .aca-thumb .aca-seen.is-no { box-shadow: inset 0 0 0 1px rgba(232, 93, 117, 0.6), 0 2px 6px rgba(0, 0, 0, 0.45); }
+      #${ROOT}[data-layout="cards"] .aca-thumb .aca-seen.is-paused { box-shadow: inset 0 0 0 1px var(--gold-line), 0 2px 6px rgba(0, 0, 0, 0.45); }
+      #${ROOT}[data-layout="cards"] .aca-thumb .aca-seen.is-dropped { box-shadow: inset 0 0 0 1px rgba(232, 116, 63, 0.65), 0 2px 6px rgba(0, 0, 0, 0.45); }
       #${ROOT} .aca-side .aca-thumb .aca-seen { display: none; }
       #${ROOT} .aca-main { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 3px; }
       #${ROOT} .aca-name {
@@ -1510,6 +1545,18 @@
     return el("span", { class: "aca-seen " + cls, title: tip, text: watched ? "✓ Watched" : "Not yet watched" });
   }
 
+  // "Paused at EP 8" / "Dropped at EP 8": a show off your Watching list that is still airing.
+  function offNode(item) {
+    const paused = item.off === "PAUSED";
+    const word = paused ? "Paused" : "Dropped";
+    const at = item.progress || 0;
+    return el("span", {
+      class: "aca-seen " + (paused ? "is-paused" : "is-dropped"),
+      title: word + " on your list" + (at ? " at EP " + at : "") + " · still airing",
+      text: at ? word + " at EP " + at : word,
+    });
+  }
+
   // One list row. mode: today | behind | week | all. air: the airing this row is about (week tab).
   function row(item, mode, now, allowEdit, air) {
     const st = cardState(item, now);
@@ -1546,9 +1593,9 @@
 
     // READY / N BEHIND only on your own board; on someone else's the progress number is enough.
     const chip = allowEdit !== "other" && (st.tag === "ready" || st.tag === "behind") ? span("aca-chip " + st.tag, st.text) : null;
-    const canPlus = allowEdit === true && (!item.episodes || progress < item.episodes);
+    const canPlus = allowEdit === true && !item.off && (!item.episodes || progress < item.episodes);
     const onCover = CONFIG.layout === "cards";
-    const seen = seenNode(item, mode, now, air);
+    const seen = item.off ? offNode(item) : seenNode(item, mode, now, air);
 
     return el("div", { class: "aca-row " + st.cls }, [
       el("a", { class: "aca-thumb", href: item.url, title: item.title }, [
@@ -1781,7 +1828,7 @@
     root = root || document.getElementById(ROOT);
     if (!root || !lastPayload) return;
     const simkl = getSource() === "animecountdown" && simklState !== "error" ? simklMap : null;
-    const model = buildModel(lastPayload, simkl);
+    const model = buildModel(lastPayload, simkl, !!CONFIG.showStopped && lastKind === "own");
     render(root, model, lastUsername, lastKind, lastAllowEdit);
     renderAiring(model);
   }
