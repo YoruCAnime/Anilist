@@ -13,6 +13,7 @@ by **YoruC**
 | **AniList Tracker** | PC (Chrome, Brave, Edge, Firefox + Tampermonkey) | [Guide + install](tracker) |
 | **AniList Hide Media** | PC + Firefox for Android (Tampermonkey) | [Guide + install](hide-media) |
 | **AniList Send Queue** | PC + Firefox for Android (Tampermonkey) | [Guide + install](send-queue) |
+| **AniList EXP Bar** | PC (Chrome, Brave, Edge, Firefox + Tampermonkey) | [Guide + install](exp-bar) |
 | **watchreading** | Bio card (Cloudflare + Tampermonkey on PC) | [Guide + install](watchreading) |
 
 AniList App makes AniList on your phone feel like an app: a bottom bar (Home, Watching, Search, Alerts, Me), double-tap
@@ -34,6 +35,9 @@ page: newest messages first, a red number for new ones, live preview, likes, rep
 
 AniList Tracker puts a daily / weekly board of your Watching list under your profile banner: what airs today, this
 week, what you need to catch up on, with one-click +1. Other people's profiles show what they are watching.
+
+EXP Bar turns your reading and watching into EXP: levels like a RuneScape skill (99 and beyond), anime character
+badges, daily quests and an EXP bar beside your own profile.
 
 Hide Media folds away every picture, GIF and video other people send in the DMs chat, like a spoiler,
 until you click it.

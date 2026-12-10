@@ -1,0 +1,42 @@
+# AniList EXP Bar
+
+by **YoruC**
+
+Turns your reading and watching into a grind: every chapter and episode gives EXP, you level up like a RuneScape
+skill (level 99 = 13,034,431 EXP), and an EXP bar sits beside your own profile.
+
+![AniList EXP Bar](preview.png)
+
+- **EXP bar** in the empty margin beside your profile (left by default, the ⇄ button moves it to the right). It
+  only shows on your own profile, stays in view while you scroll and keeps clear of everything else on the page
+- **Live**: it reads your own list activity, so chapters and episodes count wherever you track them
+  (AniList itself, a tracker, your phone). What you read while AniList was closed is counted the next time you open it
+- **600 EXP per chapter, 2,000 per episode** (a 24-minute one; longer and shorter episodes scale), **5,000** for
+  finishing a series
+- **"Level 60 in about 34 chapters or 10 episodes"**: always shows how far the next level is
+- **A funny anime-style line on every level-up**
+- **56 picture badges** of anime characters: one every 10 levels, **Holo at level 99**, a new one every 10 levels
+  after that (109, 119, ...), and many more for challenges (1,000 chapters, 50 chapters in a day, streaks, quests ...).
+  The newest level badge is the picture next to your level
+- **3 daily quests**, new every midnight: read / watch this many, like activities, look at anime or manga pages,
+  finish a series ... each pays bonus EXP, all three pay a bonus on top
+- **Streak**: every day in a row with EXP adds +1 % EXP, up to +10 %
+- **Drop curse**: dropping a series costs you 10 % of your EXP for the next 20 minutes
+- After level 99 every level costs 400,000 EXP
+
+It finds your account by itself and starts at level 1 on the day you install it. Your progress is kept in
+Tampermonkey's storage on your browser.
+
+It is light: nothing runs in background tabs, it asks AniList for your newest activity once a minute while an
+AniList tab is in front, and the bar is only drawn on your own profile.
+
+## Install
+
+1. Install the **Tampermonkey** extension for your browser (Chrome, Brave, Edge or Firefox).
+2. Open **[anilist-exp-bar.user.js](https://raw.githubusercontent.com/YoruCAnime/Anilist/refs/heads/main/exp-bar/anilist-exp-bar.user.js)**
+   and click **Install** on Tampermonkey's page.
+3. Reload your AniList tabs and open your profile.
+
+Tampermonkey's menu has two switches: move the bar to the other side, and level-up notes on / off.
+
+Badge pictures are small crops of the characters' AniList pictures; the characters belong to their creators.
