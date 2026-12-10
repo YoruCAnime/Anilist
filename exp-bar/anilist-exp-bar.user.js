@@ -2,7 +2,7 @@
 // @name         AniList EXP Bar
 // @namespace    yoruc.anilist.expbar
 // @author       YoruC
-// @version      1.0.0
+// @version      1.0.1
 // @description  Turns your reading and watching into EXP: levels up to 99 and beyond, anime character badges, daily quests, streaks and an EXP bar beside your own profile
 // @match        https://anilist.co/*
 // @grant        GM_getValue
@@ -175,21 +175,21 @@
 
   // Daily quest pool: type -> tiers [amount, reward]
   const QUESTS = {
-    ch: [[15, 3000], [25, 5000], [40, 8000]],
-    ep: [[3, 3000], [5, 5000], [8, 8000]],
-    any: [[20, 4000], [35, 6500]],
-    like: [[5, 1500], [10, 2500]],
-    browse: [[5, 1000], [8, 1500]],
-    series: [[3, 3000], [4, 4000]],
-    xp: [[20000, 4000], [40000, 7000]],
-    done: [[1, 6000]]
+    ch: [[5, 3000], [10, 5000], [15, 8000]],
+    ep: [[1, 3000], [2, 5000], [3, 8000]],
+    any: [[6, 4000], [12, 6500]],
+    like: [[3, 1500], [5, 2500]],
+    browse: [[3, 1000], [5, 1500]],
+    series: [[2, 3000], [3, 4000]],
+    xp: [[5000, 4000], [10000, 7000]]
   };
+  const QUEST_SET = 3;                            // bump when the amounts change: today's quests are re-made
   const fmt = (n) => Math.round(n).toLocaleString('en-US');
   function questText(q) {
     const n = fmt(q.n);
     switch (q.t) {
-      case 'ch': return 'Read ' + n + ' chapters';
-      case 'ep': return 'Watch ' + n + ' episodes';
+      case 'ch': return 'Read ' + n + (q.n === 1 ? ' chapter' : ' chapters');
+      case 'ep': return 'Watch ' + n + (q.n === 1 ? ' episode' : ' episodes');
       case 'any': return 'Read or watch ' + n + ' chapters / episodes';
       case 'like': return 'Like ' + n + ' activities';
       case 'browse': return 'Look at ' + n + ' anime / manga pages';
@@ -240,7 +240,7 @@
   }
   function dayNumber(key) { const p = key.split('-'); return Math.round(Date.UTC(+p[0], +p[1] - 1, +p[2]) / 86400000); }
   function newDay(key) {
-    return { d: key, ch: 0, ep: 0, xp: 0, base: 0, likes: 0, pages: [], series: [], done: 0, q: makeQuests(key), qd: [false, false, false], chest: false };
+    return { d: key, ch: 0, ep: 0, xp: 0, base: 0, likes: 0, pages: [], series: [], done: 0, q: makeQuests(key), qd: [false, false, false], chest: false, qs: QUEST_SET };
   }
 
   /* ---------- state ---------- */
@@ -483,6 +483,11 @@
     let s = null;
     try { s = JSON.parse(gmGet(key('state'), 'null')); } catch (e) { s = null; }
     if (!s || s.v !== 1) s = newState(Date.now());
+    if (s.day && s.day.qs !== QUEST_SET) {                                     // new amounts / kinds: re-make what is not done yet
+      const fresh = makeQuests(s.day.d);
+      s.day.q = s.day.q.map((old, i) => (s.day.qd[i] ? old : fresh[i]));
+      s.day.qs = QUEST_SET;
+    }
     return s;
   }
   function loadLedger() { try { return JSON.parse(gmGet(key('ledger'), '{}')) || {}; } catch (e) { return {}; } }

@@ -18,8 +18,8 @@ skill (level 99 = 13,034,431 EXP), and an EXP bar sits beside your own profile.
 - **56 picture badges** of anime characters: one every 10 levels, **Holo at level 99**, a new one every 10 levels
   after that (109, 119, ...), and many more for challenges (1,000 chapters, 50 chapters in a day, streaks, quests ...).
   The newest level badge is the picture next to your level
-- **3 daily quests**, new every midnight: read / watch this many, like activities, look at anime or manga pages,
-  finish a series ... each pays bonus EXP, all three pay a bonus on top
+- **3 easy daily quests**, new every midnight: read or watch a few, like activities, look at anime or manga pages,
+  try different series ... each pays bonus EXP, all three pay a bonus on top
 - **Streak**: every day in a row with EXP adds +1 % EXP, up to +10 %
 - **Drop curse**: dropping a series costs you 10 % of your EXP for the next 20 minutes
 - After level 99 every level costs 400,000 EXP
