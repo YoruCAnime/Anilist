@@ -2,7 +2,7 @@
 // @name         AniList EXP Bar
 // @namespace    yoruc.anilist.expbar
 // @author       YoruC
-// @version      1.5.0
+// @version      1.5.1
 // @description  Turns your reading and watching into EXP: levels up to 99 and beyond, anime character badges, daily quests, streaks and an EXP bar beside your own profile
 // @match        https://anilist.co/*
 // @grant        GM_getValue
@@ -107,7 +107,7 @@
   const AFTER_99 = 400000;                        // EXP per level after 99
   const CURSE_SECS = 20 * 60, CURSE = 0.10;       // dropping a series: 10 % less EXP for 20 minutes
   const STREAK_STEP = 0.01, STREAK_MAX = 10;      // +1 % per streak day after the first, up to +10 %
-  const CHEST = 1000;                             // all three daily quests done
+  const CHEST = 250;                              // all three daily quests done
   const MAX_UNITS = 200;                          // most chapters / episodes one activity can pay for at once
   const POLL_MS = 60000;
 
@@ -195,16 +195,17 @@
     'The season finale of this level was great. On to the next.'
   ];
 
-  // Daily quest pool: type -> tiers [amount, reward]
+  // Daily quest pool: type -> amounts for a small / medium / big quest. Rewards are fixed, whatever your level.
+  const QUEST_PAY = [100, 250, 750];
   const QUESTS = {
-    ch: [[5, 500], [10, 1000], [15, 1500]],
-    ep: [[1, 500], [2, 1000], [3, 1500]],
-    any: [[6, 700], [12, 1200]],
-    like: [[3, 300], [5, 500]],
-    browse: [[3, 200], [5, 300]],
-    series: [[2, 600], [3, 800]]
+    ch: [5, 10, 20],
+    ep: [1, 2, 4],
+    any: [6, 12, 20],
+    like: [3, 5, 10],
+    browse: [3, 5],
+    series: [2, 3, 4]
   };
-  const QUEST_SET = 5;                            // bump when the amounts change: today's quests are re-made
+  const QUEST_SET = 6;                            // bump when the amounts change: today's quests are re-made
   const fmt = (n) => Math.round(n).toLocaleString('en-US');
   function questText(q) {
     const n = fmt(q.n);
@@ -251,7 +252,12 @@
     const types = [pick(['ch', 'ep', 'any'])];
     const rest = Object.keys(QUESTS).filter((t) => t !== types[0]);
     while (types.length < 3) { const t = pick(rest); if (!types.includes(t)) types.push(t); }
-    return types.map((t) => { const tier = pick(QUESTS[t]); return { t, n: tier[0], r: tier[1] }; });
+    let big = false;                                // at most one big quest a day
+    return types.map((t) => {
+      let i = Math.floor(r() * QUESTS[t].length);
+      if (i === 2) { if (big) i = Math.floor(r() * 2); else big = true; }
+      return { t, n: QUESTS[t][i], r: QUEST_PAY[i] };
+    });
   }
 
   /* ---------- gains grow with your level (like better training methods in OSRS) ---------- */
@@ -366,13 +372,13 @@
     for (let pass = 0; pass < 2; pass++) {
       day.q.forEach((q, i) => {
         if (day.qd[i] || questValue(day, q) < q.n) return;
-        const r = gain(state, q.r);
+        const r = q.r;
         day.qd[i] = true; state.xp += r; day.xp += r; state.tot.quests++;
         events.push({ type: 'quest', text: questText(q), xp: r });
       });
     }
     if (!day.chest && day.qd.every(Boolean)) {
-      const r = gain(state, CHEST);
+      const r = CHEST;
       day.chest = true; state.xp += r; day.xp += r; state.tot.perfect++;
       events.push({ type: 'chest', xp: r });
     }
@@ -909,7 +915,7 @@
       return el('div', { class: 'xb-q' + (done ? ' is-done' : '') }, [
         el('span', { class: 'xb-qt' }, [document.createTextNode((done ? '✓ ' : '') + questText(q) + ' '),
           done ? null : el('span', { class: 'xb-qn', text: fmt(val) + ' / ' + fmt(q.n) })]),
-        el('span', { class: 'xb-qr', text: '+' + fmt(Math.max(1, q.r * v.sc)) }), bar]);
+        el('span', { class: 'xb-qr', text: '+' + fmt(q.r) }), bar]);
     });
     const list = cfg.open ? BADGES : owned.slice().sort((a, b) => state.badges[b.k] - state.badges[a.k]).slice(0, 12);
     const guideRow = (b) => {                                // every badge, what it needs, how far you are
@@ -957,7 +963,7 @@
       el('div', { class: 'xb-today', title: 'What you get grows with your level', text: 'Now: chapter +' + fmt(v.perCh) + ' · episode +' + fmt(v.perEp) }),
       el('div', { class: 'xb-today', text: 'Today +' + fmt(v.day.xp) + ' EXP' + (bonus.length ? ' · ' + bonus.join(' · ') : '') }),
       curse,
-      el('div', { class: 'xb-h' }, [document.createTextNode('Daily quests'), el('span', { text: v.day.chest ? 'all done' : 'new ones in ' + untilMidnight() })]),
+      el('div', { class: 'xb-h' }, [document.createTextNode('Daily quests'), el('span', { text: v.day.chest ? 'all done, +' + fmt(CHEST) + ' bonus' : 'new ones in ' + untilMidnight() })]),
       el('div', {}, quests),
       el('div', { class: 'xb-h' }, [document.createTextNode('Badges ' + owned.length + ' / ' + BADGES.length), more]),
       list.length ? badgeRow : el('div', { class: 'xb-next', text: 'No badges yet. Your first chapter or episode earns one.' }),
