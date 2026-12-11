@@ -2,7 +2,7 @@
 // @name         AniList EXP Bar
 // @namespace    yoruc.anilist.expbar
 // @author       YoruC
-// @version      1.5.2
+// @version      1.6.0
 // @description  Turns your reading and watching into EXP: levels up to 99 and beyond, anime character badges, daily quests, streaks and an EXP bar beside your own profile
 // @match        https://anilist.co/*
 // @grant        GM_getValue
@@ -262,6 +262,42 @@
     });
   }
 
+  /* ---------- skills (their own EXP and level, same table; total level = all of them added up) ---------- */
+  const SKILLS = [
+    ['read', 'Reading', '\uD83D\uDCD6', '#5aa9ff'], ['watch', 'Watching', '\uD83D\uDCFA', '#e8b84a'],
+    ['romance', 'Romance', '\uD83D\uDC97', '#ff7aa8'], ['comedy', 'Comedy', '\uD83D\uDE06', '#ffd166'],
+    ['action', 'Action', '\u2694\uFE0F', '#ff6b5a'], ['fantasy', 'Fantasy', '\uD83D\uDD2E', '#b28dff'],
+    ['drama', 'Drama', '\uD83C\uDFAD', '#7bd8c0'], ['slice', 'Slice of Life', '\u2615', '#9bd36a']
+  ];
+  const GENRE_SKILL = { 'Romance': 'romance', 'Comedy': 'comedy', 'Action': 'action', 'Fantasy': 'fantasy', 'Drama': 'drama', 'Slice of Life': 'slice' };
+  function skills(state) {
+    if (!state.sk) state.sk = {};
+    for (const d of SKILLS) if (!(state.sk[d[0]] >= 0)) state.sk[d[0]] = 0;
+    return state.sk;
+  }
+  function addSkill(state, k, xp, events) {
+    const sk = skills(state);
+    const before = levelOf(sk[k]);
+    sk[k] += xp;
+    const after = levelOf(sk[k]);
+    if (after > before) events.push({ type: 'skill', sk: k, level: after });
+  }
+  const lowSkill = (state) => { const sk = skills(state); return sk.read <= sk.watch ? 'read' : 'watch'; };
+  // the EXP tracker: what came in during the last hour
+  function trackGain(state, nowMs, xp) {
+    if (!state.rec) state.rec = [];
+    state.rec.push([nowMs, xp]);
+    const cut = nowMs - 3600000;
+    while (state.rec.length && (state.rec[0][0] < cut || state.rec.length > 120)) state.rec.shift();
+  }
+  function rateOf(state, nowMs) {
+    const rec = (state.rec || []).filter((r) => r[0] >= nowMs - 3600000 && r[0] <= nowMs);
+    if (!rec.length) return 0;
+    const sum = rec.reduce((a, r) => a + r[1], 0);
+    const mins = Math.min(60, Math.max(10, (nowMs - rec[0][0]) / 60000));
+    return Math.round(sum * 60 / mins);
+  }
+
   /* ---------- gains grow with your level (like better training methods in OSRS) ---------- */
   // x0.1 at level 1, +2.77 % per level, x1.45 from level 99 on. With the level table this makes every level longer.
   let FLAT = false;                               // tests only
@@ -381,12 +417,16 @@
       day.q.forEach((q, i) => {
         if (day.qd[i] || questValue(day, q) < q.n) return;
         const r = questPay(q, levelOf(state.xp));
+        addSkill(state, q.t === 'ch' ? 'read' : q.t === 'ep' ? 'watch' : lowSkill(state), r, events);   // the lamp
+        trackGain(state, nowMs, r);
         day.qd[i] = true; state.xp += r; day.xp += r; state.tot.quests++;
         events.push({ type: 'quest', text: questText(q), xp: r });
       });
     }
     if (!day.chest && day.qd.every(Boolean)) {
       const r = chestPay(levelOf(state.xp));
+      addSkill(state, lowSkill(state), r, events);
+      trackGain(state, nowMs, r);
       day.chest = true; state.xp += r; day.xp += r; state.tot.perfect++;
       events.push({ type: 'chest', xp: r });
     }
@@ -415,6 +455,7 @@
     const events = [];
     const levelBefore = levelOf(state.xp);
     let changed = false, gained = 0;
+    const parts = {};
     const list = acts.filter((a) => a && a.id && a.createdAt).sort((a, b) => a.createdAt - b.createdAt || a.id - b.id);
     for (const a of list) {
       const p = parseActivity(a);
@@ -449,6 +490,10 @@
       const base = p.kind === 'ch' ? RATE.chapter * delta : p.kind === 'ep' ? episodeXp(a.media) * delta : COMPLETE_BONUS;
       const xp = gain(state, base * mult);
       state.xp += xp; gained += xp;
+      const main = p.kind === 'ch' || (p.kind === 'done' && a.media && a.media.type === 'MANGA') ? 'read' : 'watch';
+      addSkill(state, main, xp, events);
+      parts[main] = (parts[main] || 0) + xp;
+      for (const g of (a.media && a.media.genres) || []) if (GENRE_SKILL[g]) addSkill(state, GENRE_SKILL[g], xp, events);
       if (cursed) state.tot.curseXp += xp;
       const hour = new Date(ms).getHours();
       if (hour >= 2 && hour < 5) state.tot.night++;
@@ -473,7 +518,7 @@
       if (a.createdAt > state.lastAt) state.lastAt = a.createdAt;
     }
     if (seed && !state.seeded) { state.seeded = true; changed = true; }
-    if (gained) state.last = { xp: gained, at: nowMs };
+    if (gained) { state.last = { xp: gained, at: nowMs, parts }; trackGain(state, nowMs, gained); }
     settle(state, nowMs, levelBefore, events);
     // keep the ledger small: 20 days back, 800 at most
     const ids = Object.keys(ledger);
@@ -530,7 +575,15 @@
     const mult = 1 + streakBonus(state) - (cursed ? CURSE : 0);
     const sameDay = state.day.d === dayKey(nowMs);
     const sc = gainAt(level);
+    const sk = skills(state);
+    const list = SKILLS.map((d) => {
+      const lv = levelOf(sk[d[0]]), a = xpFor(lv), b = xpFor(lv + 1);
+      return { k: d[0], name: d[1], icon: d[2], color: d[3], xp: sk[d[0]], level: lv, to: b, pct: Math.max(0, Math.min(100, (sk[d[0]] - a) / (b - a) * 100)), cape: lv >= 99 };
+    });
+    const rate = rateOf(state, nowMs);
     return {
+      skills: list, total: list.reduce((n, x) => n + x.level, 0), capes: list.filter((x) => x.cape), maxCape: list.every((x) => x.cape),
+      rate, mins: rate ? Math.ceil(left / rate * 60) : 0,
       sc, perCh: Math.max(1, Math.round(RATE.chapter * mult * sc)), perEp: Math.max(1, Math.round(RATE.episode * mult * sc)),
       level, rank: rankOf(level), xp: state.xp, from, to, left, pct: Math.max(0, Math.min(100, (state.xp - from) / (to - from) * 100)),
       chapters: Math.ceil(left / (RATE.chapter * mult * sc)), episodes: Math.ceil(left / (RATE.episode * mult * sc)),
@@ -542,7 +595,7 @@
 
   if (typeof document === 'undefined') {       // tests (Node)
     module.exports = { TIERS, badgeGoal, XP, xpFor, levelOf, rankOf, makeQuests, questText, questValue, newState, parseActivity, applyActivities, repair,
-      applyAction, view, dayKey, gainAt, questPay, chestPay, restart, setFlat: (v) => { FLAT = v; }, BADGES, QUOTES, RATE, CURSE_SECS, AFTER_99, COMPLETE_BONUS, CHEST };
+      applyAction, view, dayKey, SKILLS, rateOf, gainAt, questPay, chestPay, restart, setFlat: (v) => { FLAT = v; }, BADGES, QUOTES, RATE, CURSE_SECS, AFTER_99, COMPLETE_BONUS, CHEST };
     return;
   }
 
@@ -628,7 +681,7 @@
     }
     return ask('https://graphql.anilist.co', {}, query, variables);
   }
-  const Q_ACTS = 'query($u:Int,$since:Int,$page:Int){Page(page:$page,perPage:50){pageInfo{hasNextPage} activities(userId:$u,type:MEDIA_LIST,createdAt_greater:$since,sort:ID_DESC){... on ListActivity{id status progress createdAt media{id type duration}}}}}';
+  const Q_ACTS = 'query($u:Int,$since:Int,$page:Int){Page(page:$page,perPage:50){pageInfo{hasNextPage} activities(userId:$u,type:MEDIA_LIST,createdAt_greater:$since,sort:ID_DESC){... on ListActivity{id status progress createdAt media{id type duration genres}}}}}';
 
   async function userId() {
     let id = Number(gmGet(key('uid'), 0)) || myIdFromSite();
@@ -803,6 +856,18 @@
 #${ROOT} .xb-quote{margin-top:12px;font-size:1.2rem;font-style:italic;color:rgb(var(--color-text-lighter,146,153,161))}
 #${ROOT} .xb-barwrap{position:relative}
 #${ROOT} .xb-qn{white-space:nowrap;color:rgb(var(--color-text-lighter,146,153,161))}
+#${ROOT} .xb-skills{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-top:6px}
+#${ROOT}.is-gutter .xb-skills{grid-template-columns:repeat(2,1fr)}
+#${ROOT} .xb-sk{position:relative;display:flex;align-items:center;gap:5px;padding:4px 6px 7px;border-radius:5px;background:rgba(0,0,0,.28);box-shadow:inset 0 0 0 1px rgba(255,255,255,.07);overflow:hidden;cursor:default}
+#${ROOT} .xb-sk span{font-size:1.4rem;line-height:1}
+#${ROOT} .xb-sk b{margin-left:auto;font-family:'Mochiy Pop One','Zen Maru Gothic',Overpass,sans-serif;font-weight:400;font-size:1.3rem;color:#ffd76e}
+#${ROOT} .xb-sk i{position:absolute;left:0;bottom:0;height:3px;background:var(--c);border-radius:0 2px 2px 0}
+#${ROOT} .xb-sk.is-cape{box-shadow:inset 0 0 0 2px var(--c),0 0 8px -1px var(--c)}
+#${ROOT} .xb-sk.is-cape b{color:#fff}
+#${ROOT} .xb-face.is-cape{box-shadow:0 0 0 3px var(--c),0 0 0 5px rgba(0,0,0,.55),0 0 14px 3px var(--c)}
+#${ROOT} .xb-face.is-max{box-shadow:0 0 0 3px #fff,0 0 0 6px #ff6b5a,0 0 0 9px #ffd166,0 0 0 12px #5aa9ff,0 0 18px 8px rgba(178,141,255,.8)}
+#${ROOT} .xb-rate{margin-top:4px;font-size:1.2rem;color:#7bd88f}
+#${ROOT}.is-gutter .xb-rate{text-align:center}
 #${ROOT} .xb-gain{position:absolute;right:6px;top:-3px;font-size:1.2rem !important;text-shadow:0 1px 3px rgba(0,0,0,.8);color:#7bd88f;font-weight:700;font-size:1.4rem;pointer-events:none;animation:xb-up 2.6s ease-out forwards}
 @keyframes xb-up{0%{opacity:0;transform:translateY(8px)}15%{opacity:1}100%{opacity:0;transform:translateY(-22px)}}
 #expbar-pop{position:fixed;left:50%;top:74px;transform:translateX(-50%);z-index:9000;pointer-events:none;display:flex;align-items:center;gap:12px;
@@ -915,7 +980,8 @@
     const chosen = cfg.face && state.badges[cfg.face] ? BADGES.find((b) => b.k === cfg.face) : null;
     const fb = chosen || v.badge;
     const face = fb
-      ? el('img', { class: 'xb-face', src: fb.i, alt: '', title: fb.n + ' (' + fb.c + ')' + (chosen ? '' : ' · click any badge you own to show it here') })
+      ? el('img', { class: 'xb-face' + (v.maxCape ? ' is-max' : v.capes.length ? ' is-cape' : ''), style: v.capes.length ? '--c:' + v.capes[0].color : '', src: fb.i, alt: '',
+        title: fb.n + ' (' + fb.c + ')' + (v.maxCape ? ' · Max cape: every skill at 99' : v.capes.length ? ' · Skill cape: ' + v.capes.map((x) => x.name).join(', ') : '') + (chosen ? '' : ' · click any badge you own to show it here') })
       : el('div', { class: 'xb-face xb-none', text: 'Lv', title: 'Your first picture badge comes at level 10' });
     const quests = v.day.q.map((q, i) => {
       const val = Math.min(questValue(v.day, q), q.n), done = v.day.qd[i];
@@ -970,7 +1036,12 @@
         document.createTextNode(' or '), el('b', { text: fmt(v.episodes) + (v.episodes === 1 ? ' episode' : ' episodes') })]),
       el('div', { class: 'xb-today', title: 'What you get grows with your level', text: 'Now: chapter +' + fmt(v.perCh) + ' · episode +' + fmt(v.perEp) }),
       el('div', { class: 'xb-today', text: 'Today +' + fmt(v.day.xp) + ' EXP' + (bonus.length ? ' · ' + bonus.join(' · ') : '') }),
+      v.rate ? el('div', { class: 'xb-rate', title: 'From what came in during the last hour', text: fmt(v.rate) + ' EXP / hour · level ' + (v.level + 1) + ' in ' + (v.mins >= 120 ? fmt(v.mins / 60) + ' h' : v.mins + ' min') }) : null,
       curse,
+      el('div', { class: 'xb-h' }, [document.createTextNode('Skills'), el('span', { text: 'Total level ' + fmt(v.total) })]),
+      el('div', { class: 'xb-skills' }, v.skills.map((x) => el('div', { class: 'xb-sk' + (x.cape ? ' is-cape' : ''), style: '--c:' + x.color,
+        title: x.name + ' level ' + x.level + (x.cape ? ' · skill cape' : '') + ' · ' + fmt(x.xp) + ' / ' + fmt(x.to) + ' EXP' },
+        [el('span', { text: x.icon }), el('b', { text: String(x.level) }), el('i', { style: 'width:' + x.pct + '%' })]))),
       el('div', { class: 'xb-h' }, [document.createTextNode('Daily quests'), el('span', { text: v.day.chest ? 'all done' : 'new ones in ' + untilMidnight() })]),
       el('div', {}, quests),
       el('div', { class: 'xb-h' }, [document.createTextNode('Badges ' + owned.length + ' / ' + BADGES.length), more]),
@@ -979,7 +1050,11 @@
     ]);
     if (state.last && state.last.at > shownGainAt && Date.now() - state.last.at < 8000) {
       shownGainAt = state.last.at;
-      box.querySelector('.xb-barwrap').appendChild(el('div', { class: 'xb-gain', text: '+' + fmt(state.last.xp) + ' EXP' }));
+      const wrap = box.querySelector('.xb-barwrap');          // EXP drops, one per skill, floating up one after the other
+      const parts = state.last.parts || {};
+      const drops = SKILLS.filter((d) => parts[d[0]]).map((d) => d[2] + ' +' + fmt(parts[d[0]]));
+      if (!drops.length) drops.push('+' + fmt(state.last.xp) + ' EXP');
+      drops.forEach((t, i) => wrap.appendChild(el('div', { class: 'xb-gain', style: 'animation-delay:' + (i * 0.45) + 's;opacity:0', text: t })));
     }
     root.replaceChildren(box);
     fit();
@@ -1005,13 +1080,19 @@
     const lvl = events.filter((e) => e.type === 'level').pop();
     const badges = events.filter((e) => e.type === 'badge');
     const quest = events.filter((e) => e.type === 'quest' || e.type === 'chest');
-    if (!lvl && !badges.length && !quest.length) return;
+    const skillUp = events.filter((e) => e.type === 'skill').sort((a, b) => b.level - a.level)[0];
+    if (!lvl && !badges.length && !quest.length && !skillUp) return;
     css();
     const old = document.getElementById('expbar-pop');
     if (old) old.remove();
     const b = badges.length ? BADGES.find((x) => x.k === badges[badges.length - 1].key) : (state && levelBadge(state));
     let title, line;
     if (lvl) { title = 'Level ' + lvl.level + '!'; line = lvl.quote; }
+    else if (skillUp && (skillUp.level >= 99 || !badges.length && !quest.length)) {
+      const d = SKILLS.find((x) => x[0] === skillUp.sk);
+      title = skillUp.level >= 99 ? d[2] + ' Skill cape: ' + d[1] + ' 99!' : d[2] + ' ' + d[1] + ' level ' + skillUp.level;
+      line = skillUp.level >= 99 ? 'A cape ring now shines round your level picture.' : 'Total level ' + SKILLS.reduce((n, x) => n + levelOf((state.sk || {})[x[0]] || 0), 0);
+    }
     else if (badges.length) { title = (b.t ? 'Special badge (' + TIERS[b.t] + '): ' : 'New badge: ') + b.n; line = b.h; }
     else { const q = quest[quest.length - 1]; title = q.type === 'chest' ? 'All daily quests done!' : 'Quest done: ' + q.text; line = '+' + fmt(q.xp) + ' EXP'; }
     const pop = el('div', { id: 'expbar-pop' }, [b ? el('img', { src: b.i, alt: '' }) : null,
