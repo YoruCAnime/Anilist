@@ -2,7 +2,7 @@
 // @name         AniList EXP Bar
 // @namespace    yoruc.anilist.expbar
 // @author       YoruC
-// @version      1.6.0
+// @version      1.6.1
 // @description  Turns your reading and watching into EXP: levels up to 99 and beyond, anime character badges, daily quests, streaks and an EXP bar beside your own profile
 // @match        https://anilist.co/*
 // @grant        GM_getValue
@@ -856,10 +856,10 @@
 #${ROOT} .xb-quote{margin-top:12px;font-size:1.2rem;font-style:italic;color:rgb(var(--color-text-lighter,146,153,161))}
 #${ROOT} .xb-barwrap{position:relative}
 #${ROOT} .xb-qn{white-space:nowrap;color:rgb(var(--color-text-lighter,146,153,161))}
-#${ROOT} .xb-skills{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-top:6px}
-#${ROOT}.is-gutter .xb-skills{grid-template-columns:repeat(2,1fr)}
+#${ROOT} .xb-skills{display:grid;grid-template-columns:repeat(2,1fr);gap:5px;margin-top:6px}
+#${ROOT}.is-gutter .xb-skills{grid-template-columns:1fr}
 #${ROOT} .xb-sk{position:relative;display:flex;align-items:center;gap:5px;padding:4px 6px 7px;border-radius:5px;background:rgba(0,0,0,.28);box-shadow:inset 0 0 0 1px rgba(255,255,255,.07);overflow:hidden;cursor:default}
-#${ROOT} .xb-sk span{font-size:1.4rem;line-height:1}
+#${ROOT} .xb-sk span{font-size:1.2rem;line-height:1.2;color:var(--c);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #${ROOT} .xb-sk b{margin-left:auto;font-family:'Mochiy Pop One','Zen Maru Gothic',Overpass,sans-serif;font-weight:400;font-size:1.3rem;color:#ffd76e}
 #${ROOT} .xb-sk i{position:absolute;left:0;bottom:0;height:3px;background:var(--c);border-radius:0 2px 2px 0}
 #${ROOT} .xb-sk.is-cape{box-shadow:inset 0 0 0 2px var(--c),0 0 8px -1px var(--c)}
@@ -1041,7 +1041,7 @@
       el('div', { class: 'xb-h' }, [document.createTextNode('Skills'), el('span', { text: 'Total level ' + fmt(v.total) })]),
       el('div', { class: 'xb-skills' }, v.skills.map((x) => el('div', { class: 'xb-sk' + (x.cape ? ' is-cape' : ''), style: '--c:' + x.color,
         title: x.name + ' level ' + x.level + (x.cape ? ' · skill cape' : '') + ' · ' + fmt(x.xp) + ' / ' + fmt(x.to) + ' EXP' },
-        [el('span', { text: x.icon }), el('b', { text: String(x.level) }), el('i', { style: 'width:' + x.pct + '%' })]))),
+        [el('span', { text: x.name }), el('b', { text: String(x.level) }), el('i', { style: 'width:' + x.pct + '%' })]))),
       el('div', { class: 'xb-h' }, [document.createTextNode('Daily quests'), el('span', { text: v.day.chest ? 'all done' : 'new ones in ' + untilMidnight() })]),
       el('div', {}, quests),
       el('div', { class: 'xb-h' }, [document.createTextNode('Badges ' + owned.length + ' / ' + BADGES.length), more]),
@@ -1052,7 +1052,7 @@
       shownGainAt = state.last.at;
       const wrap = box.querySelector('.xb-barwrap');          // EXP drops, one per skill, floating up one after the other
       const parts = state.last.parts || {};
-      const drops = SKILLS.filter((d) => parts[d[0]]).map((d) => d[2] + ' +' + fmt(parts[d[0]]));
+      const drops = SKILLS.filter((d) => parts[d[0]]).map((d) => d[1] + ' +' + fmt(parts[d[0]]));
       if (!drops.length) drops.push('+' + fmt(state.last.xp) + ' EXP');
       drops.forEach((t, i) => wrap.appendChild(el('div', { class: 'xb-gain', style: 'animation-delay:' + (i * 0.45) + 's;opacity:0', text: t })));
     }
@@ -1090,7 +1090,7 @@
     if (lvl) { title = 'Level ' + lvl.level + '!'; line = lvl.quote; }
     else if (skillUp && (skillUp.level >= 99 || !badges.length && !quest.length)) {
       const d = SKILLS.find((x) => x[0] === skillUp.sk);
-      title = skillUp.level >= 99 ? d[2] + ' Skill cape: ' + d[1] + ' 99!' : d[2] + ' ' + d[1] + ' level ' + skillUp.level;
+      title = skillUp.level >= 99 ? 'Skill cape: ' + d[1] + ' 99!' : d[1] + ' level ' + skillUp.level;
       line = skillUp.level >= 99 ? 'A cape ring now shines round your level picture.' : 'Total level ' + SKILLS.reduce((n, x) => n + levelOf((state.sk || {})[x[0]] || 0), 0);
     }
     else if (badges.length) { title = (b.t ? 'Special badge (' + TIERS[b.t] + '): ' : 'New badge: ') + b.n; line = b.h; }
