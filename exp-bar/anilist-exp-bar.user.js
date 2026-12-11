@@ -2,7 +2,7 @@
 // @name         AniList EXP Bar
 // @namespace    yoruc.anilist.expbar
 // @author       YoruC
-// @version      1.4.0
+// @version      1.4.1
 // @description  Turns your reading and watching into EXP: levels up to 99 and beyond, anime character badges, daily quests, streaks and an EXP bar beside your own profile
 // @match        https://anilist.co/*
 // @grant        GM_getValue
@@ -213,7 +213,7 @@
       case 'ep': return 'Watch ' + n + (q.n === 1 ? ' episode' : ' episodes');
       case 'any': return 'Read or watch ' + n + ' chapters / episodes';
       case 'like': return 'Like ' + n + ' activities';
-      case 'browse': return 'Look at ' + n + ' anime / manga pages';
+      case 'browse': return 'Open ' + n + ' anime / manga pages on AniList';
       case 'series': return 'Read or watch ' + n + ' different series';
       case 'xp': return 'Earn ' + n + ' EXP';
       case 'done': return 'Finish a series';
@@ -294,7 +294,8 @@
     if (isCh || isEp) {
       const m = String(a.progress == null ? '' : a.progress).match(/(\d+)(?:\s*-\s*(\d+))?/);
       const units = m && m[2] ? Math.max(1, Number(m[2]) - Number(m[1]) + 1) : 1;
-      return { kind: isCh ? 'ch' : 'ep', units };
+      const hi = m ? Number(m[2] || m[1]) : 0;
+      return { kind: isCh ? 'ch' : 'ep', units, hi, lo: m ? hi - units + 1 : 0, again: /^(reread|rewatched)/.test(s) };
     }
     if (s === 'completed' || s === 'rewatched' || s === 'reread') return { kind: 'done', units: 1 };
     if (s === 'dropped') return { kind: 'drop', units: 1 };
@@ -378,7 +379,9 @@
   }
 
   // Count new list activities. ledger: activity id -> [units counted, time]. seed = first run: remember, pay nothing.
-  function applyActivities(state, ledger, acts, nowMs, seed) {
+  function applyActivities(state, ledger, acts, nowMs, seed, hw) {
+    const track = !!hw;
+    hw = hw || {};
     const events = [];
     const levelBefore = levelOf(state.xp);
     let changed = false, gained = 0;
@@ -388,12 +391,17 @@
       if (!p) continue;
       const had = ledger[a.id];
       const units = Math.max(p.units, had ? had[0] : 0);
+      // hw: how far this series was already counted (merged activities come back under a new id / with an old start)
+      const mid = (p.kind === 'ch' || p.kind === 'ep') && !p.again && p.hi && a.media && a.media.id ? a.media.id : 0;
+      const known = mid && hw[mid] != null ? hw[mid] : -1;
+      const room = known < 0 ? 1e9 : Math.max(0, p.hi - Math.max(p.lo - 1, known));
+      if (mid && p.hi > known) { hw[mid] = p.hi; if (track) changed = true; }
       if (seed || (!had && a.createdAt <= state.startedAt)) {       // from before you installed this
         if (!had || had[0] !== units) { ledger[a.id] = [units, a.createdAt]; changed = true; }
         continue;
       }
-      const delta = Math.min(units - (had ? had[0] : 0), MAX_UNITS);
-      if (delta <= 0) continue;
+      const delta = Math.min(units - (had ? had[0] : 0), MAX_UNITS, room);
+      if (delta <= 0) { if (!had || had[0] !== units) { ledger[a.id] = [units, a.createdAt]; changed = true; } continue; }
       ledger[a.id] = [units, a.createdAt];
       changed = true;
       const ms = a.createdAt * 1000;
@@ -448,6 +456,26 @@
     return { changed: changed || events.length > 0, gained, events };
   }
 
+  // One-time take-back of chapters that a merged old activity paid twice (1.4.0 and older). fixes: activity id -> units.
+  const FIXES = { 1222767095: 48 };
+  function repair(state, ledger) {
+    if (state.fix1) return false;
+    state.fix1 = true;
+    for (const id in FIXES) {
+      const had = ledger[id];
+      if (!had || had[0] <= FIXES[id]) continue;
+      const n = FIXES[id], xp = Math.round(RATE.chapter * n * (1 + streakBonus(state)));
+      state.xp = Math.max(0, state.xp - xp);
+      state.tot.ch = Math.max(0, state.tot.ch - n);
+      if (state.day && state.day.d === dayKey(had[1] * 1000)) {
+        state.day.ch = Math.max(0, state.day.ch - n);
+        state.day.xp = Math.max(0, state.day.xp - xp);
+      }
+      if (state.last) state.last = null;
+    }
+    return true;
+  }
+
   // A like or a page visit today.
   function applyAction(state, nowMs, kind, id) {
     const events = [];
@@ -481,7 +509,7 @@
   }
 
   if (typeof document === 'undefined') {       // tests (Node)
-    module.exports = { TIERS, badgeGoal, XP, xpFor, levelOf, rankOf, makeQuests, questText, questValue, newState, parseActivity, applyActivities,
+    module.exports = { TIERS, badgeGoal, XP, xpFor, levelOf, rankOf, makeQuests, questText, questValue, newState, parseActivity, applyActivities, repair,
       applyAction, view, dayKey, BADGES, QUOTES, RATE, CURSE_SECS, AFTER_99, COMPLETE_BONUS, CHEST };
     return;
   }
@@ -525,6 +553,17 @@
       s.day.qs = QUEST_SET;
     }
     return s;
+  }
+  function loadHw() { try { return JSON.parse(gmGet(key('hw'), 'null')); } catch (e) { return null; } }
+  const Q_LIST = 'query($u:Int,$t:MediaType){MediaListCollection(userId:$u,type:$t){lists{entries{mediaId progress}}}}';
+  // the list as it is now = what is already counted (asked once)
+  async function listProgress(uid, hw) {
+    for (const t of ['MANGA', 'ANIME']) {
+      const d = await gql(Q_LIST, { u: uid, t });
+      for (const l of (d.MediaListCollection && d.MediaListCollection.lists) || [])
+        for (const e of l.entries || []) if (e && e.mediaId && !(hw[e.mediaId] >= e.progress)) hw[e.mediaId] = e.progress || 0;
+    }
+    return hw;
   }
   function loadLedger() { try { return JSON.parse(gmGet(key('ledger'), '{}')) || {}; } catch (e) { return {}; } }
   let state = null;
@@ -612,9 +651,14 @@
         for (const a of got) acts.push(a);
         if (!d.Page || !d.Page.pageInfo || !d.Page.pageInfo.hasNextPage || !got.length) break;
       }
+      let hw = loadHw();
+      const first = !hw;
+      if (first) hw = await listProgress(uid, {});
       const st = loadState(), ledger = loadLedger();          // fresh: another tab may have saved meanwhile
-      const res = applyActivities(st, ledger, acts, Date.now(), seed);
-      if (res.changed) {
+      const fixed = repair(st, ledger);
+      const res = applyActivities(st, ledger, acts, Date.now(), seed, hw);
+      if (res.changed || first || fixed) {
+        gmSet(key('hw'), JSON.stringify(hw));
         gmSet(key('ledger'), JSON.stringify(ledger));
         commit(st, res.events);
       }
