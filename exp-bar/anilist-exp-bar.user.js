@@ -2,7 +2,7 @@
 // @name         AniList EXP Bar
 // @namespace    yoruc.anilist.expbar
 // @author       YoruC
-// @version      1.6.2
+// @version      1.6.3
 // @description  Turns your reading and watching into EXP: levels up to 99 and beyond, anime character badges, daily quests, streaks and an EXP bar beside your own profile
 // @match        https://anilist.co/*
 // @grant        GM_getValue
@@ -851,10 +851,12 @@
 #${ROOT} .xb-qn{white-space:nowrap;color:rgb(var(--color-text-lighter,146,153,161))}
 #${ROOT} .xb-skills{display:grid;grid-template-columns:repeat(2,1fr);gap:5px;margin-top:6px}
 #${ROOT}.is-gutter .xb-skills{grid-template-columns:1fr}
-#${ROOT} .xb-sk{position:relative;display:flex;align-items:center;gap:5px;padding:4px 6px 7px;border-radius:5px;background:rgba(0,0,0,.28);box-shadow:inset 0 0 0 1px rgba(255,255,255,.07);overflow:hidden;cursor:default}
-#${ROOT} .xb-sk span{font-size:1.2rem;line-height:1.2;color:var(--c);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#${ROOT} .xb-sk b{margin-left:auto;font-family:'Mochiy Pop One','Zen Maru Gothic',Overpass,sans-serif;font-weight:400;font-size:1.3rem;color:#ffd76e}
-#${ROOT} .xb-sk i{position:absolute;left:0;bottom:0;height:3px;background:var(--c);border-radius:0 2px 2px 0}
+#${ROOT} .xb-sk{display:grid;grid-template-columns:1fr auto;gap:4px 6px;align-items:baseline;padding:6px 8px 7px;border-radius:5px;background:rgba(0,0,0,.28);box-shadow:inset 0 0 0 1px rgba(255,255,255,.07);cursor:default}
+#${ROOT} .xb-sk span{font-size:1.25rem;line-height:1.2;color:var(--c);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#${ROOT} .xb-sk b{font-family:'Mochiy Pop One','Zen Maru Gothic',Overpass,sans-serif;font-weight:400;font-size:1.3rem;color:#ffd76e}
+#${ROOT} .xb-skbar{grid-column:1 / -1;height:8px;border-radius:4px;background:rgba(0,0,0,.55);box-shadow:inset 0 0 0 1px rgba(255,255,255,.1);overflow:hidden}
+#${ROOT} .xb-skbar i{display:block;height:100%;border-radius:4px;background:linear-gradient(180deg,rgba(255,255,255,.35),rgba(255,255,255,0) 55%),var(--c);transition:width .8s ease}
+#${ROOT} .xb-sk small{grid-column:1 / -1;font-size:1.05rem;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #${ROOT} .xb-sk.is-cape{box-shadow:inset 0 0 0 2px var(--c),0 0 8px -1px var(--c)}
 #${ROOT} .xb-sk.is-cape b{color:#fff}
 #${ROOT} .xb-face.is-cape{box-shadow:0 0 0 3px var(--c),0 0 0 5px rgba(0,0,0,.55),0 0 14px 3px var(--c)}
@@ -1034,7 +1036,8 @@
       el('div', { class: 'xb-h' }, [document.createTextNode('Skills'), el('span', { text: 'Total level ' + fmt(v.total) })]),
       el('div', { class: 'xb-skills' }, v.skills.map((x) => el('div', { class: 'xb-sk' + (x.cape ? ' is-cape' : ''), style: '--c:' + x.color,
         title: x.name + ' level ' + x.level + (x.cape ? ' · skill cape' : '') + ' · ' + fmt(x.xp) + ' / ' + fmt(x.to) + ' EXP' },
-        [el('span', { text: x.name }), el('b', { text: String(x.level) }), el('i', { style: 'width:' + x.pct + '%' })]))),
+        [el('span', { text: x.name }), el('b', { text: String(x.level) }), el('div', { class: 'xb-skbar' }, [el('i', { style: 'width:' + x.pct + '%' })]),
+          el('small', { text: fmt(x.xp) + ' / ' + fmt(x.to) + ' · ' + fmt(x.to - x.xp) + ' left' })]))),
       el('div', { class: 'xb-h' }, [document.createTextNode('Daily quests'), el('span', { text: v.day.chest ? 'all done' : 'new ones in ' + untilMidnight() })]),
       el('div', {}, quests),
       el('div', { class: 'xb-h' }, [document.createTextNode('Badges ' + owned.length + ' / ' + BADGES.length), more]),
