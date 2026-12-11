@@ -13,7 +13,10 @@ skill (level 99 = 13,034,431 EXP), and an EXP bar sits beside your own profile.
   favourite characters when you have a few female ones, else from a built-in set (Tampermonkey's menu switches it off)
 - **Live**: it reads your own list activity, so chapters and episodes count wherever you track them
   (AniList itself, a tracker, your phone). What you read while AniList was closed is counted the next time you open it
-- **250 EXP per chapter, 800 per episode** (a 24-minute one; longer and shorter episodes scale), **2,000** for
+- **EXP grows with your level, like better training methods in OSRS**: a chapter is 25 EXP at level 1, about 100
+  at level 50 and about 360 at level 99, while every level needs more than the one before, so each level takes
+  longer (level 99 is roughly 50,000 chapters). The panel shows what a chapter / episode gives right now.
+- Base numbers before that scale: **250 EXP per chapter, 800 per episode** (a 24-minute one; longer and shorter episodes scale), **2,000** for
   finishing a series. It is a slow grind on purpose
 - **"Level 60 in about 34 chapters or 10 episodes"**: always shows how far the next level is
 - **A funny anime-style line on every level-up**
