@@ -8,6 +8,7 @@ Your private AniList message chats as DMs: a small chat button in the bottom-rig
 - Red number + a quiet "nya" when someone writes (sound and volume in ⋯, can be turned off)
 - Live preview while you type, emojis, GIFs, pictures, videos, YouTube, spoilers - just like AniList
 - **X / Twitter videos**: paste a post link (or type `webm(x.com/...)`) and it becomes the post's own video file, so it plays for everyone on AniList
+- **GIF search built in**: the GIF button in the chat searches Tenor - no other script needed
 - **Listen together**: search YouTube inside the chat, preview a video in a small floating player, then **Play for both** - your friend joins with one click and play / pause / jumping stay in step for both of you (needs live chat on)
 - **Stickers**: Waguri (The Fragrant Flower Blooms with Dignity), Doro (NIKKE), Spice and Wolf (Holo), SNAFU, Yui (SNAFU), KonoSuba, Chuunibyou, Bunny Girl Senpai and Kaguya-sama tabs (892 stickers, no clip twice), each set starting with its greetings (Hi / Good morning / Good night / Bye), a **GIF** tab with every moving sticker, plus a search box for stickers and emojis ("waguri", "good night", "bye", "hug", "doro food", "gif")
 - Every emoji and sticker tab sits in a column on the left of the emoji box, sticker sets first, so you see them all at once

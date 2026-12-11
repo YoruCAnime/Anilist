@@ -2,7 +2,7 @@
 // @name         AniList DMs
 // @namespace    exos.anilist.dms
 // @author       YoruC
-// @version      1.9.1
+// @version      1.9.2
 // @description  Your private AniList message conversations as DMs: a chat button bottom right, newest messages, a red number for new ones, live preview, emojis, likes, reply / edit / delete. Add conversations with +.
 // @homepageURL  https://github.com/YoruCAnime/Anilist/tree/main/dms
 // @updateURL    https://raw.githubusercontent.com/YoruCAnime/Anilist/refs/heads/main/dms/anilist-dms.user.js
@@ -12,6 +12,7 @@
 // @grant        GM_setValue
 // @grant        GM_xmlhttpRequest
 // @connect      www.youtube.com
+// @connect      tenor.com
 // @inject-into  page
 // @run-at       document-idle
 // ==/UserScript==
@@ -33,7 +34,7 @@
   const CACHE_KEEP = 40;       // messages remembered per conversation for instant opening
   const GROUP_GAP = 600;       // seconds: back-to-back messages by the same person closer than this share one name / picture
 
-  const VERSION = '1.9.1'; // the same as @version above
+  const VERSION = '1.9.2'; // the same as @version above
   // YoruC's conversations: on the first start they are added for whoever is IN them (the two people of each),
   // nobody else (AniList doesn't show private messages to others, and the script checks you are one of the two).
   const DEFAULT_THREADS = [1191588367, 1186054861];
@@ -595,8 +596,8 @@
   .adm-e:hover { background: rgba(var(--color-text), .12); }
   .adm-esearch { flex: none; margin: 5px 6px 0; padding: 5px 9px; border-radius: 7px; border: 1px solid rgba(var(--color-text), .15);
     background: rgba(var(--color-text), .06); color: inherit; font: inherit; font-size: 13px; outline: none; }
-  .adm-esearch:focus, .adm-ytq:focus { border-color: rgba(var(--color-blue), .7); }
-  .adm-ytq { flex: none; margin: 5px 6px 0; padding: 5px 9px; border-radius: 7px; border: 1px solid rgba(var(--color-text), .15); background: rgb(var(--color-foreground)); color: rgb(var(--color-text)); font: inherit; font-size: 13px; outline: none; }
+  .adm-esearch:focus, .adm-ytq:focus, .adm-gifq:focus { border-color: rgba(var(--color-blue), .7); }
+  .adm-ytq, .adm-gifq { flex: none; margin: 5px 6px 0; padding: 5px 9px; border-radius: 7px; border: 1px solid rgba(var(--color-text), .15); background: rgb(var(--color-foreground)); color: rgb(var(--color-text)); font: inherit; font-size: 13px; outline: none; }
   .adm-etab img { width: 30px; height: 30px; object-fit: contain; display: block; pointer-events: none; }
   .adm-egrid.adm-sgrid { grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 3px; }
   .adm-ehead { grid-column: 1 / -1; font-size: 11px; font-weight: 700; opacity: .65; padding: 6px 3px 2px; text-transform: uppercase; letter-spacing: .04em; }
@@ -624,9 +625,16 @@
     color: rgb(var(--color-text)) !important; background: rgba(var(--color-text), .08); border: 1px dashed rgba(var(--color-text), .3); }
   .adm-imgfail:hover { background: rgba(var(--color-blue), .18); }
   /* 1.9.0: YouTube: the search list above the typing area, the bar in the chat, the floating player */
-  .adm-ytp { position: absolute; left: 8px; right: 8px; bottom: calc(100% + 4px); height: 340px; max-height: 60vh; display: flex; flex-direction: column; border-radius: 10px; overflow: hidden;
+  .adm-ytp, .adm-gifp { position: absolute; left: 8px; right: 8px; bottom: calc(100% + 4px); height: 340px; max-height: 60vh; display: flex; flex-direction: column; border-radius: 10px; overflow: hidden;
     background: rgb(var(--color-background)); box-shadow: 0 6px 24px rgba(0,0,0,.45), 0 0 0 1px rgba(var(--color-text), .1); z-index: 4; animation: adm-epop .16s ease-out; }
-  .adm-ytp[hidden] { display: none; }
+  .adm-ytp[hidden], .adm-gifp[hidden] { display: none; }
+  /* 1.9.2: the built-in GIF search (hidden while the GIF Picker's own GIF button is in the toolbar) */
+  .adm-tools.gp-has > .adm-gifbtn { display: none !important; }
+  .adm-gifgrid { flex: 1; min-height: 0; overflow-y: auto; padding: 6px; columns: 3; column-gap: 5px; overscroll-behavior: contain; }
+  .adm-gifgrid > button { display: block; width: 100%; margin: 0 0 5px; padding: 0; border: 0; background: rgba(var(--color-text), .07); border-radius: 6px; overflow: hidden; cursor: pointer; break-inside: avoid; min-height: 40px; }
+  .adm-gifgrid > button:hover, .adm-gifgrid > button:focus-visible { outline: 2px solid rgb(var(--color-blue)); }
+  .adm-gifgrid img { display: block; width: 100%; height: auto; }
+  .adm-gifgrid > .adm-enone { column-span: all; }
   .adm-ytlist { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 5px; display: flex; flex-direction: column; gap: 3px; margin-top: 5px; border-top: 1px solid rgba(var(--color-text), .1); }
   .adm-ytr { display: flex; gap: 9px; align-items: center; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; padding: 4px; border-radius: 8px; min-width: 0; flex: none; }
   .adm-ytr:hover { background: rgba(var(--color-text), .1); }
@@ -784,6 +792,7 @@
     document.addEventListener('pointerdown', e => {
       if (!T || !T.emoji) return;
       if (!T.ytp.hidden && (!e.target.closest || (!e.target.closest('.adm-ytp') && !e.target.closest('.adm-ytbtn') && !e.target.closest('.adm-ytdock')))) T.ytp.hidden = true;
+      if (T.gifp && !T.gifp.hidden && (!e.target.closest || (!e.target.closest('.adm-gifp') && !e.target.closest('.adm-gifbtn')))) T.gifp.hidden = true;
       if (T.emoji.hidden) return;
       if (!e.target.closest || (!e.target.closest('.adm-emoji') && !e.target.closest('.adm-ebtn'))) T.emoji.hidden = true;
       if (e.target.closest && !e.target.closest('.adm-b')) bodyEl.querySelectorAll('.adm-tap').forEach(b => b.classList.remove('adm-tap'));
@@ -2196,12 +2205,12 @@
     const preview = el('div', { class: 'adm-preview', hidden: true });
     const hint = el('span', { class: 'adm-hint' }, ui.enterSends ? 'Enter sends · Shift+Enter new line' : 'Ctrl+Enter sends');
     const send = el('button', { class: 'adm-btn adm-pri adm-sendbtn', type: 'button', onclick: () => sendMsg(t) }, 'Send');
-    const emoji = buildEmoji(t), ytp = buildYt(t);
+    const emoji = buildEmoji(t), ytp = buildYt(t), gifp = buildGif(t);
     const ytbar = el('div', { class: 'adm-ytbar', hidden: true }, el('span', { class: 'adm-ytbt' }),
       el('button', { class: 'adm-btn adm-pri', type: 'button', title: 'Hear it together, in time with each other', onclick: () => ytJoin() }, 'Listen together'));
-    Object.assign(t, { scroll, olderBar, msgsEl, status, pill, ta, preview, hint, sendBtn: send, emoji, ytp, ytbar });
+    Object.assign(t, { scroll, olderBar, msgsEl, status, pill, ta, preview, hint, sendBtn: send, emoji, ytp, gifp, ytbar });
     const tools = buildTools(t);
-    const compose = el('div', { class: 'adm-compose' }, emoji, ytp, tools, ta, preview, el('div', { class: 'adm-send-row' }, hint, send));
+    const compose = el('div', { class: 'adm-compose' }, emoji, ytp, gifp, tools, ta, preview, el('div', { class: 'adm-send-row' }, hint, send));
     t.box = el('div', { class: 'adm-convo' }, find, ytbar, el('div', { class: 'adm-sw' }, scroll, pill, jump), compose);
     t.box.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'f') { e.preventDefault(); toggleFind(t, true); } });
     bodyEl.textContent = '';
@@ -2218,7 +2227,7 @@
     ta.addEventListener('keydown', e => {
       if (e.key === 'Enter' && !e.isComposing) {
         if (e.ctrlKey || e.metaKey || (ui.enterSends && !e.shiftKey && !e.altKey)) { e.preventDefault(); sendMsg(t); }
-      } else if (e.key === 'Escape' && (!emoji.hidden || !ytp.hidden)) { e.preventDefault(); emoji.hidden = true; ytp.hidden = true; }
+      } else if (e.key === 'Escape' && (!emoji.hidden || !ytp.hidden || !gifp.hidden)) { e.preventDefault(); emoji.hidden = true; ytp.hidden = true; gifp.hidden = true; }
       else if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
         const k = e.key.toLowerCase();
         if (k === 'b') { e.preventDefault(); wrap(t, '__', '__'); }
@@ -2436,9 +2445,10 @@
     tb('Img', 'Picture or GIF by link: img(link)', () => mediaCode(t, 'img', 'picture'));
     tb('YT', 'YouTube video: youtube(link)', () => mediaCode(t, 'youtube', 'YouTube'));
     tb('Video', 'Video file (webm / mp4): webm(link)', () => mediaCode(t, 'webm', 'video'));
-    tb('🎵', 'YouTube: search a video, hear it first, play it for both of you', () => { t.emoji.hidden = true; if (t.ytp.hidden) t.ytp._open(); else t.ytp.hidden = true; },
+    tb('GIF', 'Search any GIF (Tenor)', () => { t.emoji.hidden = true; t.ytp.hidden = true; if (t.gifp.hidden) t.gifp._open(); else t.gifp.hidden = true; }, 'font-weight:700;font-size:11px;letter-spacing:.02em', 'adm-gifbtn');
+    tb('🎵', 'YouTube: search a video, hear it first, play it for both of you', () => { t.emoji.hidden = true; t.gifp.hidden = true; if (t.ytp.hidden) t.ytp._open(); else t.ytp.hidden = true; },
       'font-family:"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif', 'adm-ytbtn');
-    const eb = tb('😊', 'Emojis', () => { t.ytp.hidden = true; t.emoji.hidden = !t.emoji.hidden; if (!t.emoji.hidden) t.emoji._draw(); }, 'font-size:15px;font-family:"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif', 'adm-ebtn');
+    const eb = tb('😊', 'Emojis', () => { t.ytp.hidden = true; t.gifp.hidden = true; t.emoji.hidden = !t.emoji.hidden; if (!t.emoji.hidden) t.emoji._draw(); }, 'font-size:15px;font-family:"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif', 'adm-ebtn');
     eb.title = 'Emojis and kaomoji';
     const pv = tb('👁', 'Preview under the box (on / off)', () => {
       ui.preview = !ui.preview; saveUi(); pv.classList.toggle('adm-on', ui.preview); showPreview(t);
@@ -3039,6 +3049,69 @@
     return box;
   }
 
+  // ---- 1.9.2: GIF search (Tenor's own search page carries its results; no key, no account) ----
+  function tenorParse(html) {
+    const out = [], seen = new Set();
+    const un = x => { try { return JSON.parse('"' + x + '"'); } catch (e) { return x; } };
+    for (const p of html.split('{"id":"').slice(1)) {
+      const id = /^(\d+)"/.exec(p);
+      if (!id || seen.has(id[1])) continue;
+      const cut = p.slice(0, 6000);
+      const g = /"gif":\{[^{}]*?"url":"([^"]+)"/.exec(cut);
+      if (!g) continue;
+      const th = /"tinygif":\{[^{}]*?"url":"([^"]+)"/.exec(cut) || /"nanogif":\{[^{}]*?"url":"([^"]+)"/.exec(cut) || g;
+      const url = un(g[1]), thumb = un(th[1]);
+      if (!/^https:\/\/[\w.-]*tenor\.com\//.test(url) || !/^https:\/\//.test(thumb)) continue;
+      seen.add(id[1]); out.push({ url, thumb });
+    }
+    return out;
+  }
+  const GIFS = { q: '', res: [] };          // the last search stays when you open the box again
+  function buildGif(t) {
+    const q = el('input', { class: 'adm-gifq', type: 'search', placeholder: 'Search GIFs (Tenor)', enterkeyhint: 'search' });
+    const grid = el('div', { class: 'adm-gifgrid' });
+    const box = el('div', { class: 'adm-gifp', hidden: true }, q, grid);
+    const note = txt => { grid.replaceChildren(el('div', { class: 'adm-enone' }, txt)); };
+    const draw = () => {
+      if (!GIFS.res.length) { note('Type what you are looking for (hug, good night, holo…).'); return; }
+      grid.replaceChildren(...GIFS.res.slice(0, 50).map(r => el('button', { type: 'button', title: 'Add this GIF', 'data-u': r.url },
+        el('img', { src: r.thumb, alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' }))));
+      grid.scrollTop = 0;
+    };
+    grid.addEventListener('mousedown', e => e.preventDefault());   // the text box keeps its cursor
+    grid.addEventListener('click', e => {
+      const b = e.target.closest('button[data-u]');
+      if (!b) return;
+      const before = t.ta.value.slice(0, t.ta.selectionStart);
+      wrap(t, (before && !/\n$/.test(before) ? '\n' : '') + 'img250(' + b.dataset.u + ') ', '', '');
+      box.hidden = true;
+    });
+    let busy = 0, timer = 0;
+    const go = async () => {
+      const text = q.value.trim();
+      if (!text) { GIFS.q = ''; GIFS.res = []; draw(); return; }
+      if (text === GIFS.q && GIFS.res.length) return;
+      const my = ++busy;
+      note('Searching…');
+      try {
+        const slug = encodeURIComponent(text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, ''));
+        const res = tenorParse(await xget('https://tenor.com/search/' + slug + '-gifs'));
+        if (my !== busy) return;
+        GIFS.q = text; GIFS.res = res;
+        if (res.length) draw(); else note('Nothing found for "' + text + '".');
+      } catch (e) {
+        if (my !== busy) return;
+        note(e.message === 'nogm' ? 'The GIF search needs the script manager\'s permission to reach tenor.com (update the script and allow it).' : 'The GIF search did not answer. Try again in a moment.');
+      }
+    };
+    q.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(go, 500); });
+    q.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(timer); go(); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); box.hidden = true; } });
+    q.value = GIFS.q;
+    draw();
+    box._open = () => { box.hidden = false; if (!touch) { q.focus({ preventScroll: true }); q.select(); } };
+    return box;
+  }
+
   // ---- messages ------------------------------------------------------------------------------
   function msgEl(t, m) {
     const prof = '/user/' + encodeURIComponent(m.name) + '/';
@@ -3230,7 +3303,7 @@
     }
     if (!token()) { t.hint.textContent = 'Log in to AniList first'; t.hint.classList.add('adm-bad'); return; }
     t.sending = true; t.sendBtn.disabled = true; t.sendBtn.textContent = 'Sending…';
-    t.emoji.hidden = true; t.ytp.hidden = true;
+    t.emoji.hidden = true; t.ytp.hidden = true; t.gifp.hidden = true;
     try {
       if (liveOn(t.id)) {
         await liveSend(t, raw);
