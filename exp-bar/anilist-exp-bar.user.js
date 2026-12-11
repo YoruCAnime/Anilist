@@ -2,7 +2,7 @@
 // @name         AniList EXP Bar
 // @namespace    yoruc.anilist.expbar
 // @author       YoruC
-// @version      1.5.1
+// @version      1.5.2
 // @description  Turns your reading and watching into EXP: levels up to 99 and beyond, anime character badges, daily quests, streaks and an EXP bar beside your own profile
 // @match        https://anilist.co/*
 // @grant        GM_getValue
@@ -196,7 +196,9 @@
   ];
 
   // Daily quest pool: type -> amounts for a small / medium / big quest. Rewards are fixed, whatever your level.
-  const QUEST_PAY = [100, 250, 750];
+  const QUEST_PAY = [100, 250, 750];             // only names the size now (kept for saved quests)
+  const QUEST_MULT = [2, 5, 10];                  // reward = your level x this; the big one = an OSRS genie lamp
+  const CHEST_MULT = 5;
   const QUESTS = {
     ch: [5, 10, 20],
     ep: [1, 2, 4],
@@ -205,7 +207,7 @@
     browse: [3, 5],
     series: [2, 3, 4]
   };
-  const QUEST_SET = 6;                            // bump when the amounts change: today's quests are re-made
+  const QUEST_SET = 7;                            // bump when the amounts change: today's quests are re-made
   const fmt = (n) => Math.round(n).toLocaleString('en-US');
   function questText(q) {
     const n = fmt(q.n);
@@ -256,7 +258,7 @@
     return types.map((t) => {
       let i = Math.floor(r() * QUESTS[t].length);
       if (i === 2) { if (big) i = Math.floor(r() * 2); else big = true; }
-      return { t, n: QUESTS[t][i], r: QUEST_PAY[i] };
+      return { t, n: QUESTS[t][i], r: QUEST_PAY[i], s: i };
     });
   }
 
@@ -264,6 +266,12 @@
   // x0.1 at level 1, +2.77 % per level, x1.45 from level 99 on. With the level table this makes every level longer.
   let FLAT = false;                               // tests only
   function gainAt(level) { if (FLAT) return 1; return 0.1 * Math.pow(1.0277, Math.min(Math.max(level, 1), 99) - 1); }
+  function questPay(q, level) {
+    if (FLAT) return q.r;
+    const i = q.s != null ? q.s : q.r >= 750 ? 2 : q.r >= 250 ? 1 : 0;
+    return QUEST_MULT[i] * Math.max(1, level);
+  }
+  function chestPay(level) { return FLAT ? CHEST : CHEST_MULT * Math.max(1, level); }
   function gain(state, base) { return Math.max(1, Math.round(base * gainAt(levelOf(state.xp)))); }
   // States from 1.4.x and older (flat 250 a chapter) start again at level 1: EXP, totals, badges, streak, today's quests.
   // What was already counted stays counted (ledger / per-series marks), so nothing old pays again.
@@ -372,13 +380,13 @@
     for (let pass = 0; pass < 2; pass++) {
       day.q.forEach((q, i) => {
         if (day.qd[i] || questValue(day, q) < q.n) return;
-        const r = q.r;
+        const r = questPay(q, levelOf(state.xp));
         day.qd[i] = true; state.xp += r; day.xp += r; state.tot.quests++;
         events.push({ type: 'quest', text: questText(q), xp: r });
       });
     }
     if (!day.chest && day.qd.every(Boolean)) {
-      const r = CHEST;
+      const r = chestPay(levelOf(state.xp));
       day.chest = true; state.xp += r; day.xp += r; state.tot.perfect++;
       events.push({ type: 'chest', xp: r });
     }
@@ -534,7 +542,7 @@
 
   if (typeof document === 'undefined') {       // tests (Node)
     module.exports = { TIERS, badgeGoal, XP, xpFor, levelOf, rankOf, makeQuests, questText, questValue, newState, parseActivity, applyActivities, repair,
-      applyAction, view, dayKey, gainAt, restart, setFlat: (v) => { FLAT = v; }, BADGES, QUOTES, RATE, CURSE_SECS, AFTER_99, COMPLETE_BONUS, CHEST };
+      applyAction, view, dayKey, gainAt, questPay, chestPay, restart, setFlat: (v) => { FLAT = v; }, BADGES, QUOTES, RATE, CURSE_SECS, AFTER_99, COMPLETE_BONUS, CHEST };
     return;
   }
 
@@ -915,7 +923,7 @@
       return el('div', { class: 'xb-q' + (done ? ' is-done' : '') }, [
         el('span', { class: 'xb-qt' }, [document.createTextNode((done ? '✓ ' : '') + questText(q) + ' '),
           done ? null : el('span', { class: 'xb-qn', text: fmt(val) + ' / ' + fmt(q.n) })]),
-        el('span', { class: 'xb-qr', text: '+' + fmt(q.r) }), bar]);
+        el('span', { class: 'xb-qr', text: '+' + fmt(questPay(q, v.level)), title: ['Small', 'Medium', 'Big'][q.s != null ? q.s : 0] + ' quest: your level x ' + QUEST_MULT[q.s != null ? q.s : 0] }), bar]);
     });
     const list = cfg.open ? BADGES : owned.slice().sort((a, b) => state.badges[b.k] - state.badges[a.k]).slice(0, 12);
     const guideRow = (b) => {                                // every badge, what it needs, how far you are
@@ -963,7 +971,7 @@
       el('div', { class: 'xb-today', title: 'What you get grows with your level', text: 'Now: chapter +' + fmt(v.perCh) + ' · episode +' + fmt(v.perEp) }),
       el('div', { class: 'xb-today', text: 'Today +' + fmt(v.day.xp) + ' EXP' + (bonus.length ? ' · ' + bonus.join(' · ') : '') }),
       curse,
-      el('div', { class: 'xb-h' }, [document.createTextNode('Daily quests'), el('span', { text: v.day.chest ? 'all done, +' + fmt(CHEST) + ' bonus' : 'new ones in ' + untilMidnight() })]),
+      el('div', { class: 'xb-h' }, [document.createTextNode('Daily quests'), el('span', { text: v.day.chest ? 'all done' : 'new ones in ' + untilMidnight() })]),
       el('div', {}, quests),
       el('div', { class: 'xb-h' }, [document.createTextNode('Badges ' + owned.length + ' / ' + BADGES.length), more]),
       list.length ? badgeRow : el('div', { class: 'xb-next', text: 'No badges yet. Your first chapter or episode earns one.' }),
