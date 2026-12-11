@@ -13,9 +13,8 @@ skill (level 99 = 13,034,431 EXP), and an EXP bar sits beside your own profile.
   favourite characters when you have a few female ones, else from a built-in set (Tampermonkey's menu switches it off)
 - **Live**: it reads your own list activity, so chapters and episodes count wherever you track them
   (AniList itself, a tracker, your phone). What you read while AniList was closed is counted the next time you open it
-- **Skills with a total level**, like the OSRS skills tab: Reading, Watching and six genre skills (Romance, Comedy,
-  Action, Fantasy, Drama, Slice of Life). A chapter or episode trains Reading / Watching and every genre the series
-  has. A skill at 99 gives a **skill cape** ring round your level picture; all eight at 99 is the max cape.
+- **Two skills with a total level**: Reading (chapters) and Watching (episodes), each with its own level. A skill
+  at 99 gives a **skill cape** ring round your level picture; both at 99 is the max cape.
 - **EXP drops** per skill float up when EXP comes in, and a tracker line shows **EXP / hour** and the time to the
   next level.
 - **Daily quests pay like a genie lamp**: the big one is your level x 10 (medium x 5, small x 2).

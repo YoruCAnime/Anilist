@@ -2,7 +2,7 @@
 // @name         AniList EXP Bar
 // @namespace    yoruc.anilist.expbar
 // @author       YoruC
-// @version      1.6.1
+// @version      1.6.2
 // @description  Turns your reading and watching into EXP: levels up to 99 and beyond, anime character badges, daily quests, streaks and an EXP bar beside your own profile
 // @match        https://anilist.co/*
 // @grant        GM_getValue
@@ -263,13 +263,7 @@
   }
 
   /* ---------- skills (their own EXP and level, same table; total level = all of them added up) ---------- */
-  const SKILLS = [
-    ['read', 'Reading', '\uD83D\uDCD6', '#5aa9ff'], ['watch', 'Watching', '\uD83D\uDCFA', '#e8b84a'],
-    ['romance', 'Romance', '\uD83D\uDC97', '#ff7aa8'], ['comedy', 'Comedy', '\uD83D\uDE06', '#ffd166'],
-    ['action', 'Action', '\u2694\uFE0F', '#ff6b5a'], ['fantasy', 'Fantasy', '\uD83D\uDD2E', '#b28dff'],
-    ['drama', 'Drama', '\uD83C\uDFAD', '#7bd8c0'], ['slice', 'Slice of Life', '\u2615', '#9bd36a']
-  ];
-  const GENRE_SKILL = { 'Romance': 'romance', 'Comedy': 'comedy', 'Action': 'action', 'Fantasy': 'fantasy', 'Drama': 'drama', 'Slice of Life': 'slice' };
+  const SKILLS = [['read', 'Reading', '', '#5aa9ff'], ['watch', 'Watching', '', '#e8b84a']];
   function skills(state) {
     if (!state.sk) state.sk = {};
     for (const d of SKILLS) if (!(state.sk[d[0]] >= 0)) state.sk[d[0]] = 0;
@@ -493,7 +487,6 @@
       const main = p.kind === 'ch' || (p.kind === 'done' && a.media && a.media.type === 'MANGA') ? 'read' : 'watch';
       addSkill(state, main, xp, events);
       parts[main] = (parts[main] || 0) + xp;
-      for (const g of (a.media && a.media.genres) || []) if (GENRE_SKILL[g]) addSkill(state, GENRE_SKILL[g], xp, events);
       if (cursed) state.tot.curseXp += xp;
       const hour = new Date(ms).getHours();
       if (hour >= 2 && hour < 5) state.tot.night++;
@@ -681,7 +674,7 @@
     }
     return ask('https://graphql.anilist.co', {}, query, variables);
   }
-  const Q_ACTS = 'query($u:Int,$since:Int,$page:Int){Page(page:$page,perPage:50){pageInfo{hasNextPage} activities(userId:$u,type:MEDIA_LIST,createdAt_greater:$since,sort:ID_DESC){... on ListActivity{id status progress createdAt media{id type duration genres}}}}}';
+  const Q_ACTS = 'query($u:Int,$since:Int,$page:Int){Page(page:$page,perPage:50){pageInfo{hasNextPage} activities(userId:$u,type:MEDIA_LIST,createdAt_greater:$since,sort:ID_DESC){... on ListActivity{id status progress createdAt media{id type duration}}}}}';
 
   async function userId() {
     let id = Number(gmGet(key('uid'), 0)) || myIdFromSite();
