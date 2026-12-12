@@ -2,8 +2,8 @@
 // @name         AniList Like Previews
 // @namespace    exos.anilist.likepreviews
 // @author       YoruC
-// @version      1.6.0
-// @description  Notifications tabs (Likes / Messages & mentions / Replies / Other) + what people liked as small cover squares, a grouped strip and a click-to-open popup
+// @version      1.7.1
+// @description  Notifications tabs (Likes / Messages & mentions / Replies / Other) + what people liked as small cover squares, a grouped strip and a click-to-open popup. Tab numbers = new since you last looked
 // @match        https://anilist.co/*
 // @grant        none
 // @noframes
@@ -77,25 +77,35 @@
     return 'other';
   }
 
-  // ---------- full lists for Messages & mentions / Replies ----------
-  // AniList's page loads 15 notifications at a time, so after a refresh these tabs could only sort the
+  // ---------- full lists for the tabs ----------
+  // AniList's page loads 15 notifications at a time, so after a refresh the tabs could only sort the
   // newest few. They ask AniList for their own list instead (the site's own endpoint and login, like the
   // DMs script). resetNotificationCount:false = it never marks anything as read.
+  // AniList's "total" is never used: for notifications it answers 5000 whatever you really have.
   const SERVER_TYPES = {
+    likes: ['ACTIVITY_LIKE', 'ACTIVITY_REPLY_LIKE', 'THREAD_LIKE', 'THREAD_COMMENT_LIKE'],
     msgs: ['ACTIVITY_MESSAGE', 'ACTIVITY_MENTION', 'THREAD_COMMENT_MENTION'],
-    replies: ['ACTIVITY_REPLY', 'ACTIVITY_REPLY_SUBSCRIBED', 'THREAD_COMMENT_REPLY', 'THREAD_SUBSCRIBED']
+    replies: ['ACTIVITY_REPLY', 'ACTIVITY_REPLY_SUBSCRIBED', 'THREAD_COMMENT_REPLY', 'THREAD_SUBSCRIBED'],
+    other: ['FOLLOWING', 'AIRING', 'RELATED_MEDIA_ADDITION', 'MEDIA_DATA_CHANGE', 'MEDIA_MERGE', 'MEDIA_DELETION']
   };
   const SEEN_KEY = 'alp-seen';
   const NU = 'user{name avatar{medium}}';
   const NA = `id type context activityId ${NU} createdAt`;
   const NT = `id type context commentId thread{id title} ${NU} createdAt`;
-  const NQ = `query($page:Int,$types:[NotificationType]){Page(page:$page,perPage:25){pageInfo{total hasNextPage}
-    notifications(type_in:$types,resetNotificationCount:false){
-    ... on ActivityMessageNotification{${NA}} ... on ActivityMentionNotification{${NA}}
-    ... on ActivityReplyNotification{${NA}} ... on ActivityReplySubscribedNotification{${NA}}
-    ... on ThreadCommentMentionNotification{${NT}} ... on ThreadCommentReplyNotification{${NT}}
-    ... on ThreadCommentSubscribedNotification{${NT}}}}}`;
-  const lists = {};   // tab -> { items, page, more, total, at, busy, failed, newSince }
+  const NM = 'media{id type title{userPreferred} coverImage{medium}} createdAt';
+  const on = (fields, ...types) => types.map(x => `... on ${x}Notification{${fields}}`).join(' ');
+  const NFIELDS = {
+    likes: on(NA, 'ActivityLike', 'ActivityReplyLike') + on(NT, 'ThreadCommentLike') +
+      on(`id type context thread{id title} ${NU} createdAt`, 'ThreadLike'),
+    msgs: on(NA, 'ActivityMessage', 'ActivityMention') + on(NT, 'ThreadCommentMention'),
+    replies: on(NA, 'ActivityReply', 'ActivityReplySubscribed') + on(NT, 'ThreadCommentReply', 'ThreadCommentSubscribed'),
+    other: on(`id type context ${NU} createdAt`, 'Following') + on(`id type episode contexts ${NM}`, 'Airing') +
+      on(`id type context ${NM}`, 'RelatedMediaAddition', 'MediaDataChange', 'MediaMerge') +
+      on('id type context deletedMediaTitle createdAt', 'MediaDeletion')
+  };
+  const listQuery = k => `query($page:Int,$types:[NotificationType]){Page(page:$page,perPage:25){pageInfo{hasNextPage}
+    notifications(type_in:$types,resetNotificationCount:false){${NFIELDS[k]}}}}`;
+  const lists = {};   // tab -> { items, page, more, at, busy, failed, newSince }
 
   function siteToken() {
     if (window.al_token) return window.al_token;
@@ -129,14 +139,15 @@
     try { localStorage.setItem(SEEN_KEY, JSON.stringify(seen)); } catch (e) { /* ignore */ }
   }
 
-  // Page 1 is asked again at most once a minute; "Show older" asks for the next page
+  // Page 1 is asked again at most once a minute (the tabs you are not on: every 3 minutes), and only when
+  // the page changes, never on a timer; "Show older" asks for the next page
   async function fetchList(k, older) {
-    const L = lists[k] || (lists[k] = { items: [], page: 0, more: false, total: 0, at: 0 });
-    if (L.busy || (!older && L.at && Date.now() - L.at < 60000)) return;
+    const L = lists[k] || (lists[k] = { items: [], page: 0, more: false, at: 0 });
+    if (L.busy || (!older && L.at && Date.now() - L.at < (k === tab ? 60000 : 180000))) return;
     L.busy = true;
     const page = older ? L.page + 1 : 1;
     try {
-      const d = await siteGql(NQ, { page, types: SERVER_TYPES[k] });
+      const d = await siteGql(listQuery(k), { page, types: SERVER_TYPES[k] });
       const got = (d.Page.notifications || []).filter(n => n && n.id);
       if (older) {
         const have = new Set(L.items.map(n => n.id));
@@ -151,7 +162,6 @@
       }
       if (older) L.page = page;
       L.more = older || L.page === 1 ? !!(d.Page.pageInfo && d.Page.pageInfo.hasNextPage) : L.more;
-      L.total = (d.Page.pageInfo && d.Page.pageInfo.total) || 0;
       L.failed = false;
     } catch (e) {
       if (!older) L.failed = true;
@@ -170,7 +180,7 @@
       [2629800, 'week', 604800], [31557600, 'month', 2629800], [Infinity, 'year', 31557600]];
     if (s < 45) return 'just now';
     for (const [lim, name, div] of steps) {
-      if (s < lim && div) { const n = Math.round(s / div); return `${n} ${name}${n === 1 ? '' : 's'} ago`; }
+      if (s < lim && div) { const n = Math.max(1, Math.floor(s / div)); return `${n} ${name}${n === 1 ? '' : 's'} ago`; }
     }
     return '';
   }
@@ -178,7 +188,32 @@
   function linkOf(n) {
     if (n.activityId) return `/activity/${n.activityId}`;
     if (n.thread && n.thread.id) return n.commentId ? `/forum/thread/${n.thread.id}/comment/${n.commentId}` : `/forum/thread/${n.thread.id}`;
+    if (n.media && n.media.id) return `/${(n.media.type || 'ANIME').toLowerCase()}/${n.media.id}`;
+    if (n.user && n.user.name) return `/user/${encodeURIComponent(n.user.name)}/`;
     return '/notifications';
+  }
+
+  // Post text without AniList's codes: pictures, links, spoilers, bold ...
+  function cleanText(s) {
+    return String(s || '')
+      .replace(/~!([\s\S]*?)!~/g, ' [spoiler] ')
+      .replace(/\b(img\d*%?|youtube|webm)\s*\([^)]*\)/gi, ' ')
+      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/~~~|~~|\*\*|__|`/g, '')
+      .replace(/\s+/g, ' ').trim();
+  }
+
+  // One line saying which post the notification is about ('' until it is known)
+  function aboutLine(n) {
+    const act = n.activityId && cache.get(n.activityId);
+    if (!act) return '';
+    if (act.__typename === 'ListActivity' && act.media) {
+      const st = (act.status || '').replace(/^\w/, c => c.toUpperCase());
+      return [st, act.progress, act.progress ? 'of' : '', act.media.title.userPreferred].filter(Boolean).join(' ');
+    }
+    const s = cleanText(act.text || act.message) || 'Picture';
+    return s.length > 900 ? s.slice(0, 900) + '…' : s;
   }
 
   // Opens the link inside AniList (no full page reload) when the site's router is reachable
@@ -198,27 +233,45 @@
     a.addEventListener('click', openInApp);
     const av = document.createElement('span');
     av.className = 'alp-av';
-    const pic = n.user && n.user.avatar && n.user.avatar.medium;
+    const pic = (n.user && n.user.avatar && n.user.avatar.medium) || (n.media && n.media.coverImage && n.media.coverImage.medium);
     if (pic) av.style.backgroundImage = `url("${pic}")`;
     const det = document.createElement('span');
     det.className = 'alp-det';
     const who = document.createElement('b');
-    who.textContent = (n.user && n.user.name) || 'Someone';
-    det.append(who, document.createTextNode(n.context || ''));
-    if (n.thread && n.thread.title) {
+    who.textContent = (n.user && n.user.name) || (n.media && n.media.title && n.media.title.userPreferred) || n.deletedMediaTitle || 'Someone';
+    if (n.type === 'AIRING' && n.contexts) {
+      // "Episode " 5 " of " TITLE " aired."
+      det.append(`${n.contexts[0] || ''}${n.episode}${n.contexts[1] || ''}`, who, n.contexts[2] || '');
+    } else det.append(who, n.context || '');
+    const about = (n.thread && n.thread.title) || aboutLine(n);
+    if (about) {
       const th = document.createElement('span');
       th.className = 'alp-th';
-      th.textContent = n.thread.title;
+      th.textContent = about;
+      th.title = about;
       det.appendChild(th);
     }
     const t = document.createElement('span');
     t.className = 'alp-time';
     t.textContent = ago(n.createdAt);
-    a.append(av, det, t);
+    a.append(av, det);
+    // the cover of the post it is about; on likes a click opens who liked it
+    const act = n.activityId && cache.get(n.activityId);
+    const like = /LIKE/.test(n.type);
+    if (act && (act.media || like)) {
+      const mini = document.createElement('span');
+      mini.className = 'alp-mini';
+      paintSquare(mini, describe(act));
+      if (like) {
+        mini.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); openPopup(n.activityId, currentGroups); });
+      }
+      a.appendChild(mini);
+    }
+    a.appendChild(t);
     return a;
   }
 
-  // Our own list for the two tabs, placed where AniList's (hidden) rows are
+  // Our own list for the tabs, placed where AniList's (hidden) rows are
   function renderList(container, after) {
     let box = container.querySelector(':scope > .alp-list');
     const k = tab;
@@ -228,13 +281,13 @@
       // what counts as new = newer than what you had seen before opening this tab now
       L.newSince = getSeen()[k] !== undefined ? getSeen()[k] : (L.items[0] ? L.items[0].createdAt : 0);
     }
-    if (L.items[0] && L.items[0].createdAt > (getSeen()[k] || 0)) putSeen(k, L.items[0].createdAt);
+    if (!document.hidden && L.items[0] && L.items[0].createdAt > (getSeen()[k] || 0)) putSeen(k, L.items[0].createdAt);
     if (!box) {
       box = document.createElement('div');
       box.className = 'alp-list';
     }
     if (after.nextSibling !== box) container.insertBefore(box, after.nextSibling);
-    const sig = [k, L.newSince, L.more, L.busy, Math.floor(Date.now() / 60000), ...L.items.map(n => n.id)].join('|');
+    const sig = [k, L.newSince, L.more, L.busy, Math.floor(Date.now() / 60000), ...L.items.map(n => n.id + (cache.get(n.activityId) ? '+' : ''))].join('|');
     if (box.dataset.sig === sig) return;
     box.dataset.sig = sig;
     box.textContent = '';
@@ -260,21 +313,25 @@
     display:inline-flex;align-items:center;gap:5px;transition:color .12s}
   .alp-tab:hover{color:rgb(var(--color-blue,61,180,242))}
   .alp-tab.alp-on{color:rgb(var(--color-blue,61,180,242));box-shadow:inset 0 -2px 0 rgb(var(--color-blue,61,180,242))}
-  .alp-tab .alp-n{font-weight:400;opacity:.8}
-  .alp-tab .alp-dot{width:6px;height:6px;border-radius:50%;background:rgb(var(--color-blue,61,180,242))}
-  .alp-tab .alp-dot[hidden]{display:none}
+  .alp-tab .alp-n{min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:rgb(var(--color-blue,61,180,242));
+    color:#fff;font-size:1.1rem;font-weight:700;line-height:18px;text-align:center;box-sizing:border-box}
+  .alp-tab .alp-n:empty{display:none}
   .alp-hint{width:100%;font-size:1.2rem;color:rgb(var(--color-text-light,146,153,161));padding:2px 2px 0}
   .alp-hint[hidden],.alp-strip[hidden]{display:none}
-  .alp-list{display:flex;flex-direction:column;gap:10px;margin-bottom:14px}
+  .alp-list{display:flex;flex-direction:column;gap:10px;margin-bottom:14px;width:0;min-width:100%}
   .alp-row{position:relative;display:flex;align-items:center;gap:14px;min-height:70px;padding-right:14px;border-radius:4px;overflow:hidden;
     background:rgb(var(--color-foreground,255,255,255));color:rgb(var(--color-text,92,114,138));text-decoration:none;font-size:1.3rem}
   .alp-row.alp-new::after{content:'';position:absolute;left:0;top:0;bottom:0;width:4px;background:rgb(var(--color-blue,61,180,242))}
-  .alp-av{flex:0 0 70px;align-self:stretch;min-height:70px;background:rgba(var(--color-text-light,146,153,161),.25) center/cover no-repeat}
+  .alp-av{flex:0 0 70px;align-self:stretch;min-height:70px;max-height:90px;background:rgba(var(--color-text-light,146,153,161),.25) center/cover no-repeat}
   .alp-det{flex:1;min-width:0;padding:10px 0;line-height:1.4}
   .alp-det b{color:rgb(var(--color-blue,61,180,242));font-weight:600}
-  .alp-th{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:rgb(var(--color-text-light,146,153,161))}
-  .alp-time{flex:0 0 auto;font-size:1.1rem;color:rgb(var(--color-text-light,146,153,161));white-space:nowrap}
+  .alp-th{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:5;line-clamp:5;overflow:hidden;overflow-wrap:anywhere;color:rgb(var(--color-text-light,146,153,161))}
+  .alp-time{flex:0 0 auto;min-width:96px;text-align:right;font-size:1.1rem;color:rgb(var(--color-text-light,146,153,161));white-space:nowrap}
+  .alp-mini{flex:0 0 46px;height:62px;border-radius:4px;background:rgb(var(--color-background,230,235,240)) center/cover no-repeat;
+    display:flex;align-items:center;justify-content:center;font-size:24px;box-shadow:0 2px 8px rgba(0,0,0,.35);cursor:pointer}
   .alp-older{align-self:center}
+  @media (max-width:600px){.alp-row{gap:10px;padding-right:10px}.alp-av{flex-basis:56px}.alp-det{padding-bottom:26px}
+    .alp-mini{flex-basis:38px;height:52px}.alp-time{position:absolute;right:10px;bottom:6px;min-width:0}}
   .alp-older:disabled{cursor:default;opacity:.7}
   .alp-thumb{position:absolute;right:120px;top:8px;bottom:8px;width:46px;z-index:2;
     border-radius:4px;background:rgb(var(--color-background,230,235,240)) center/cover no-repeat;cursor:pointer;
@@ -409,7 +466,7 @@
         actUrl: act.siteUrl
       };
     }
-    const raw = (act.text || act.message || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+    const raw = cleanText(act.text || act.message);
     return {
       title: act.__typename === 'MessageActivity' ? 'Message' : 'Status post',
       sub: raw.length > 220 ? raw.slice(0, 220) + '…' : raw,
@@ -529,11 +586,8 @@
       label.textContent = t.label;
       const n = document.createElement('span');
       n.className = 'alp-n';
-      const dot = document.createElement('span');
-      dot.className = 'alp-dot';
-      dot.hidden = true;
-      dot.title = 'Unread';
-      b.append(label, n, dot);
+      n.title = 'New since you last opened this tab';
+      b.append(label, n);
       b.addEventListener('click', () => {
         tab = t.key;
         try { localStorage.setItem(TAB_KEY, tab); } catch (e) { /* ignore */ }
@@ -549,15 +603,13 @@
     return bar;
   }
 
-  function paintTabs(bar, counts, unread, hintText) {
+  // fresh: tab -> how many are new since you last opened it (the open tab shows none)
+  function paintTabs(bar, fresh, hintText) {
     bar.querySelectorAll('.alp-tab').forEach(b => {
       const k = b.dataset.tab;
       const on = k === tab;
       if (b.classList.contains('alp-on') !== on) b.classList.toggle('alp-on', on);
-      setText(b.querySelector('.alp-n'), k === 'all' ? '' : String(counts[k] || 0));
-      const dot = b.querySelector('.alp-dot');
-      const u = k !== 'all' && unread[k] > 0;
-      if (dot.hidden === u) dot.hidden = !u;
+      setText(b.querySelector('.alp-n'), on || !fresh[k] ? '' : String(fresh[k]));
     });
     const hint = bar.querySelector('.alp-hint');
     const show = !!hintText;
@@ -579,16 +631,14 @@
     const groups = new Map(); // actId -> [{name, avatar}]
     const order = [];
     const toFetch = [];
-    const counts = { likes: 0, msgs: 0, replies: 0, other: 0 };
-    const unread = { likes: 0, msgs: 0, replies: 0, other: 0 };
+    const fresh = { likes: 0, msgs: 0, replies: 0, other: 0 };   // until the full lists arrive: AniList's unread rows
     let shown = 0;
-    // Messages & mentions / Replies show AniList's full list (our own rows) once it has arrived
+    // The tabs show AniList's full list (our own rows) once it has arrived
     const fromServer = !!SERVER_TYPES[tab] && listReady(tab);
 
     notifs.forEach(n => {
       const kind = kindOf(n);
-      counts[kind]++;
-      if (n.classList.contains('unread')) unread[kind]++;
+      if (n.classList.contains('unread')) fresh[kind]++;
       const off = tab !== 'all' && (fromServer || kind !== tab);
       if (n.hasAttribute('data-alp-off') !== off) n.toggleAttribute('data-alp-off', off);
       if (!off) shown++;
@@ -625,6 +675,20 @@
       if (cache.has(id)) paintSquare(thumb, describe(cache.get(id)));
     });
 
+    if (fromServer) {
+      // the covers and the strip follow the list that is on screen
+      if (tab === 'likes') { groups.clear(); order.length = 0; }
+      for (const n of lists[tab].items) {
+        if (!n.activityId) continue;
+        if (!cache.has(n.activityId)) toFetch.push(n.activityId);
+        if (tab !== 'likes') continue;
+        if (!groups.has(n.activityId)) { groups.set(n.activityId, []); order.push(n.activityId); }
+        const g = groups.get(n.activityId);
+        const name = (n.user && n.user.name) || 'Someone';
+        if (!g.some(u => u.name === name)) g.push({ name, avatar: (n.user && n.user.avatar && n.user.avatar.medium) || null });
+      }
+    }
+
     currentGroups = groups;
     const bar = buildTabs(container);
     buildStrip(container, bar, order, groups);
@@ -635,9 +699,8 @@
       fetchList(k);   // at most once a minute
       if (!listReady(k)) continue;
       const L = lists[k];
-      counts[k] = L.total > L.items.length ? L.total : L.items.length + (L.more ? '+' : '');
-      const fresh = L.items.some(n => n.createdAt > (getSeen()[k] || 0));
-      unread[k] = k === tab ? 0 : unread[k] + (fresh ? 1 : 0);
+      const n = L.items.filter(x => x.createdAt > (getSeen()[k] || 0)).length;
+      fresh[k] = n && n === L.items.length && L.more ? n + '+' : n;   // all 25 are new and there are more
     }
 
     let hint = '';
@@ -650,7 +713,7 @@
     if (SERVER_TYPES[tab] && lists[tab] && lists[tab].failed) {
       hint = (hint ? hint + ' ' : '') + 'Couldn’t load the full list from AniList, so this shows only the loaded ones.';
     }
-    paintTabs(bar, counts, unread, hint);
+    paintTabs(bar, fresh, hint);
     if (toFetch.length) fetchActivities([...new Set(toFetch)]);
   }
 

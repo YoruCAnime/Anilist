@@ -6,19 +6,18 @@ AniList's notifications page puts everything in one long list: likes, messages, 
 mixed together. This userscript adds tabs to sort them, and shows what people liked at a glance.
 
 - **Tabs** above the list: **All · Likes · Messages & mentions · Replies · Other**
-  - each tab shows how many notifications are in it, and a small blue dot when some of them are unread
+  - a blue number on a tab = how many are new since you last opened it (no number = nothing new)
   - **Messages & mentions** = "sent you a message" + every "mentioned you" (activities and forum)
   - **Replies** = replies to your posts and to threads you follow; **Other** = follows, airing episodes, media changes
   - the tab you picked is remembered
 - **Like previews**: a small cover square on every like, and a **What people liked** strip at the top
   (one square per post, with a number when several people liked it). Click a square to see the post and who liked it.
 
-- **Messages & mentions** and **Replies** show your full list, 25 at a time with **Show older** for more, so nothing
-  goes missing after a refresh (AniList's own page only loads 15 notifications at a time). Opening these tabs does
-  not mark anything as read.
+- Every tab shows your full list, 25 at a time with **Show older** for more, so nothing goes missing after a refresh
+  (AniList's own page only loads 15 notifications at a time). Opening a tab does not mark anything as read.
+- Each row says which post it is about ("Watched episode 3 of ...", or the start of your status) with its cover.
 
-> Works with AniList's own filter on the left (Activity, Forum ...). The **Likes** and **Other** tabs sort what
-> AniList has loaded so far: scroll down for older notifications.
+> Works with AniList's own filter on the left (Activity, Forum ...).
 
 ---
 
