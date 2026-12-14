@@ -5,7 +5,7 @@ by **YoruC**
 Your private AniList message chats as DMs: a small chat button in the bottom-right corner of AniList.
 
 - Newest messages at the bottom, last 10 shown, older ones with **Show older**
-- Red number + a quiet "nya" when someone writes (sound and volume in ⋯, can be turned off). It plays in the tab you are using, even when the AniList tab is in the background
+- Red number + a quiet "nya" when someone writes (sound and volume in ⋯, can be turned off). It plays in the tab you are using, even when the AniList tab is in the background. While you are in another tab or app (a video, a stream) a **Windows notification** shows who wrote (click it to open the chat; switch in ⋯)
 - Live preview while you type, emojis, GIFs, pictures, videos, YouTube, spoilers - just like AniList
 - **X / Twitter videos**: paste a post link (or type `webm(x.com/...)`) and it becomes the post's own video file, so it plays for everyone on AniList
 - **GIF search built in**: the GIF button in the chat searches Tenor - no other script needed

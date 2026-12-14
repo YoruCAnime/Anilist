@@ -2,7 +2,7 @@
 // @name         AniList DMs
 // @namespace    exos.anilist.dms
 // @author       YoruC
-// @version      1.9.3
+// @version      1.9.4
 // @description  Your private AniList message conversations as DMs: a chat button bottom right, newest messages, a red number for new ones, live preview, emojis, likes, reply / edit / delete. Add conversations with +.
 // @homepageURL  https://github.com/YoruCAnime/Anilist/tree/main/dms
 // @updateURL    https://raw.githubusercontent.com/YoruCAnime/Anilist/refs/heads/main/dms/anilist-dms.user.js
@@ -13,6 +13,7 @@
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_addValueChangeListener
+// @grant        GM_notification
 // @grant        GM_xmlhttpRequest
 // @connect      www.youtube.com
 // @connect      tenor.com
@@ -153,7 +154,7 @@
     }, 1500);
   }
   const touch = matchMedia('(pointer: coarse)').matches;
-  const ui = Object.assign({ open: false, thread: 0, big: false, enterSends: !touch, smartPaste: true, preview: true, min: false, sound: true, soundPick: 'new', volume: 0.15, textSize: 1,
+  const ui = Object.assign({ open: false, thread: 0, big: false, enterSends: !touch, smartPaste: true, preview: true, min: false, sound: true, soundPick: 'new', volume: 0.15, notify: true, textSize: 1,
     autoDm: true, autoMention: false, autoMsg: false, hideNotif: true }, store.get('adm:ui', {}));
   const saveUi = () => store.set('adm:ui', ui);
   let info = store.get('adm:info', {});
@@ -1183,6 +1184,28 @@
       } else store.set('adm:ring', { id: Date.now(), n: 0, done: 0 });   // no Tampermonkey storage (AniList App): another AniList tab tries
     });
   }
+  // 1.9.4: a Windows notification when no AniList tab is the one in front (watching a video or a stream in another
+  // tab, the Nya alone is easy to miss). Click it: that AniList tab comes forward with the chat open.
+  let frontMark = 0;
+  function markFront() {
+    const front = document.visibilityState === 'visible' && document.hasFocus();
+    if (front) { store.set('adm:front', { tab: RING_TAB, at: Date.now() }); clearTimeout(frontMark); frontMark = setTimeout(markFront, 60000); }
+    else { const f = store.get('adm:front', null); if (f && f.tab === RING_TAB) store.set('adm:front', null); }
+  }
+  function anilistInFront() {
+    if (document.visibilityState === 'visible' && document.hasFocus()) return true;
+    const f = store.get('adm:front', null);
+    return !!(f && f.tab !== RING_TAB && Date.now() - f.at < 90000);
+  }
+  function notify(id, m) {
+    if (!ui.notify || typeof GM_notification !== 'function' || anilistInFront()) return;
+    const o = otherOf(info[id]) || {}, who = (m && m.name && m.uid !== me ? m.name : o.name) || 'Someone';
+    try {
+      GM_notification({ title: who + ' wrote on AniList', text: (m && snip(m.md)) || 'New message', image: (m && m.av) || o.av || undefined,
+        silent: true, timeout: 20000, tag: 'adm-' + id,
+        onclick: () => { try { window.focus(); } catch (e) {} ui.thread = id; setOpen(true); } });
+    } catch (e) {}
+  }
   function ringHere() {
     setTimeout(() => {
       const r = store.get('adm:ring', null);
@@ -1261,7 +1284,7 @@
     const prev = heard[id];
     if (prev && top <= prev) return;
     heard[id] = top; store.set('adm:heard', heard);
-    if (prev && soundReady) ring();
+    if (prev && soundReady) { ring(); notify(id, (msgs || []).find(m => m.id === top)); }
   }
 
   // ---- live chat (1.4.0) -------------------------------------------------------------------
@@ -1420,7 +1443,7 @@
     const prev = heard[id];
     if (prev !== undefined && top <= prev) return;
     heard[id] = top; store.set('adm:lheard', heard);
-    if (prev !== undefined && soundReady) ring();
+    if (prev !== undefined && soundReady) { ring(); notify(id, liveMsgsOf(id).find(m => m.tms === top)); }
   }
   // ---- 1.8.0: public chats keep their live key in a private message (a "key note") between the two people ----
   function liveUseNote(id, raw, noteId) {
@@ -1904,7 +1927,10 @@
           el('div', { class: 'adm-vol' }, 'Volume',
             el('input', { type: 'range', min: '0', max: '100', step: '1', value: String(Math.round(ui.volume * 100)), title: 'Volume',
               oninput: e => { ui.volume = +e.target.value / 100; saveUi(); }, onchange: () => nya(true) }),
-            el('button', { class: 'adm-btn', type: 'button', title: 'Play it', onclick: () => nya(true) }, '▶'))),
+            el('button', { class: 'adm-btn', type: 'button', title: 'Play it', onclick: () => nya(true) }, '▶')),
+          typeof GM_notification === 'function' ? el('label', { title: 'Shows who wrote and the message in the corner of the screen when you are in another tab or app. Click it to open the chat.' },
+            el('input', { type: 'checkbox', checked: ui.notify !== false, onchange: e => { ui.notify = e.target.checked; saveUi(); } }),
+            'Windows notification when AniList is not in front') : null),
         el('div', { style: 'opacity:.6' }, 'Your conversations, drafts, sounds and what you have read are kept in this browser.')));
     }
     if (listState.adding) list.append(addForm());
@@ -3637,7 +3663,11 @@
     setInterval(() => checkUpdate(), 20 * 60e3); // itself at most once an hour, shared by every tab
     setInterval(checkUpdate, 20 * 60e3);
     setInterval(() => pollAll(false), 5000);
+    markFront();
+    window.addEventListener('focus', markFront); window.addEventListener('blur', markFront);
+    window.addEventListener('pagehide', () => { const f = store.get('adm:front', null); if (f && f.tab === RING_TAB) store.set('adm:front', null); });
     document.addEventListener('visibilitychange', () => {
+      markFront();
       if (document.visibilityState !== 'visible') return;
       if (ui.open && !T && listStale) { listStale = false; renderList(); }
       pollAll(false);
