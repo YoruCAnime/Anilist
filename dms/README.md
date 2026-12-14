@@ -5,7 +5,7 @@ by **YoruC**
 Your private AniList message chats as DMs: a small chat button in the bottom-right corner of AniList.
 
 - Newest messages at the bottom, last 10 shown, older ones with **Show older**
-- Red number + a quiet "nya" when someone writes (sound and volume in ⋯, can be turned off)
+- Red number + a quiet "nya" when someone writes (sound and volume in ⋯, can be turned off). It plays in the tab you are using, even when the AniList tab is in the background
 - Live preview while you type, emojis, GIFs, pictures, videos, YouTube, spoilers - just like AniList
 - **X / Twitter videos**: paste a post link (or type `webm(x.com/...)`) and it becomes the post's own video file, so it plays for everyone on AniList
 - **GIF search built in**: the GIF button in the chat searches Tenor - no other script needed
@@ -23,7 +23,7 @@ Your private AniList message chats as DMs: a small chat button in the bottom-rig
 - **Your chat list stays** after logging out of AniList or a browser that wipes site data on close (a copy for your account is kept in Tampermonkey's own storage)
 - **Quieter AniList notifications** (switch, on): chats in your list with more than 4 messages are left out of AniList's own notifications page; they still show in the chat
 - **⚡ Live chat** in private chats: messages arrive instantly with no waiting between them, and once the chat has been quiet for 5 minutes they are copied into the AniList chat as one message (the plugin keeps showing them as normal bubbles). Press ⚡ in the chat's top bar; the other person's plugin turns on by itself. Live messages are scrambled with a key that only exists inside your private AniList chat, so the live chat server only ever sees scrambled text. You can edit or delete your own live messages (from the browser you sent them from). Both people need the plugin to chat live. Works in public message chats too: there the key goes to the other person as one private message (hidden by the plugin), never into the public chat.
-- Pick your notification sound in ⋯: 3 built in, shared ones from [Yoru_dropbox](https://github.com/j35draaken-ui/Yoru_dropbox) (they appear by themselves), or **Add your own** (10 s and 2 MB at most; it stays in your browser)
+- Pick your notification sound in ⋯: 4 built in (Nya, the old Nya, Anime cat girl, Nico Nico Nii), shared ones from [Yoru_dropbox](https://github.com/j35draaken-ui/Yoru_dropbox) (they appear by themselves), or **Add your own** (10 s and 2 MB at most; it stays in your browser)
 - Like, reply, edit and delete messages
 - **+** to add a chat (your message posts are listed, one click)
 - Works on every AniList page, PC and phone
