@@ -2,7 +2,7 @@
 // @name         AniList DMs
 // @namespace    exos.anilist.dms
 // @author       YoruC
-// @version      1.9.5
+// @version      1.9.6
 // @description  Your private AniList message conversations as DMs: a chat button bottom right, newest messages, a red number for new ones, live preview, emojis, likes, reply / edit / delete. Add conversations with +.
 // @homepageURL  https://github.com/YoruCAnime/Anilist/tree/main/dms
 // @updateURL    https://raw.githubusercontent.com/YoruCAnime/Anilist/refs/heads/main/dms/anilist-dms.user.js
@@ -92,7 +92,7 @@
   const CACHE_KEEP = 40;       // messages remembered per conversation for instant opening
   const GROUP_GAP = 600;       // seconds: back-to-back messages by the same person closer than this share one name / picture
 
-  const VERSION = '1.9.5'; // the same as @version above
+  const VERSION = '1.9.6'; // the same as @version above
   // YoruC's conversations: on the first start they are added for whoever is IN them (the two people of each),
   // nobody else (AniList doesn't show private messages to others, and the script checks you are one of the two).
   const DEFAULT_THREADS = [1191588367, 1186054861];
@@ -121,7 +121,7 @@
     get(k, d) { try { return typeof GM_getValue === 'function' ? GM_getValue(k, d) : d; } catch (e) { return d; } },
     set(k, v) { try { if (typeof GM_setValue === 'function') GM_setValue(k, v); } catch (e) {} },
   };
-  const AUTO_KEYS = ['autoDm', 'autoMention', 'autoMsg', 'hideNotif'];
+  const AUTO_KEYS = ['autoDm', 'autoMention', 'autoMsg', 'hideNotif', 'notify', 'typing', 'msgPins'];
   const BACKUP_KEYS = ['adm:ui', 'adm:threads', 'adm:info', 'adm:pins', 'adm:me', 'adm:seen', 'adm:lseen'];
   let backupReady = false, backupTimer = 0; // nothing is backed up before start-up has checked the backup (a wiped list must not overwrite it)
   // the backup copy of your list lives in its own small IndexedDB (kept apart from the page storage)
@@ -154,7 +154,7 @@
     }, 1500);
   }
   const touch = matchMedia('(pointer: coarse)').matches;
-  const ui = Object.assign({ open: false, thread: 0, big: false, enterSends: !touch, smartPaste: true, preview: true, min: false, sound: true, soundPick: 'new', volume: 0.15, notify: true, textSize: 1,
+  const ui = Object.assign({ open: false, thread: 0, big: false, enterSends: !touch, smartPaste: true, preview: true, min: false, sound: true, soundPick: 'new', volume: 0.15, notify: true, typing: true, msgPins: true, textSize: 1,
     autoDm: true, autoMention: false, autoMsg: false, hideNotif: true }, store.get('adm:ui', {}));
   const saveUi = () => store.set('adm:ui', ui);
   let info = store.get('adm:info', {});
@@ -704,6 +704,27 @@
   .adm-ytri small { font-size: 11.5px; opacity: .65; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .adm-ytbar { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 10px; font-size: 12.5px; background: rgba(var(--color-blue), .16); border-bottom: 1px solid rgba(var(--color-blue), .3); animation: adm-fade .2s ease-out; }
   .adm-ytbar[hidden] { display: none; }
+  .adm-pinbar { flex: none; position: relative; z-index: 3; font-size: 12.5px; background: rgba(var(--color-text), .07); border-bottom: 1px solid rgba(var(--color-text), .12); }
+  .adm-pinbar[hidden], .adm-typing[hidden] { display: none; }
+  .adm-pinrow { display: flex; align-items: center; gap: 7px; padding: 0 6px 0 10px; min-height: 32px; }
+  .adm-pint { flex: 1; min-width: 0; font: inherit; color: inherit; text-align: left; background: none; border: 0; padding: 7px 0; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .adm-pint:hover { color: rgb(var(--color-blue)); }
+  .adm-pinx, .adm-pinn { flex: none; font: inherit; color: inherit; background: none; border: 0; border-radius: 6px; padding: 4px 8px; cursor: pointer; opacity: .7; white-space: nowrap; }
+  .adm-pinx { font-size: 17px; line-height: 1; }
+  .adm-pinx:hover, .adm-pinn:hover { opacity: 1; background: rgba(var(--color-text), .1); }
+  .adm-pind { flex: none; font-size: 11px; opacity: .55; }
+  .adm-pinlist { position: absolute; left: 0; right: 0; top: 100%; max-height: min(260px, 45vh); overflow-y: auto; background: rgb(var(--color-foreground)); box-shadow: 0 8px 20px rgba(0,0,0,.4); }
+  .adm-pinlist .adm-pinrow + .adm-pinrow { border-top: 1px solid rgba(var(--color-text), .08); }
+  .adm-m.adm-pinflash .adm-b { animation: adm-pinflash 2s ease-out; }
+  @keyframes adm-pinflash { 0%, 45% { outline: 2px solid rgb(var(--color-blue)); outline-offset: 2px; } 100% { outline: 2px solid transparent; outline-offset: 2px; } }
+  .adm-typing { display: flex; align-items: center; gap: 8px; padding: 6px 0 2px; }
+  .adm-typing .adm-av { width: 30px; height: 30px; }
+  .adm-tyb { display: flex; align-items: center; gap: 4px; padding: 6px 11px; border-radius: 12px; font-size: 12.5px; background: rgb(var(--color-foreground)); color: rgb(var(--color-text)); }
+  .adm-tyn { margin-right: 3px; opacity: .8; }
+  .adm-tyb i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: .35; animation: adm-tydot 1.2s infinite; }
+  .adm-tyb i:nth-of-type(2) { animation-delay: .2s; } .adm-tyb i:nth-of-type(3) { animation-delay: .4s; }
+  @keyframes adm-tydot { 30% { opacity: 1; transform: translateY(-2px); } 60% { opacity: .35; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .adm-tyb i { animation: none; opacity: .7; } }
   .adm-ytbt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .adm-ytdock { position: fixed; z-index: ${Z + 20}; width: min(340px, calc(100vw - 8px)); border-radius: 12px; overflow: hidden; color: rgb(var(--color-text)); background: rgb(var(--color-foreground));
     box-shadow: 0 8px 30px rgba(0,0,0,.5), 0 0 0 1px rgba(var(--color-text), .14); font-family: Overpass, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; animation: adm-epop .18s ease-out; }
@@ -1877,6 +1898,8 @@
         updRow(),
         tick('enterSends', 'Enter sends (Shift+Enter = new line). Off: Ctrl+Enter sends'),
         tick('smartPaste', 'Pasting a GIF, picture, video or YouTube link adds it as a picture / player'),
+        tick('typing', '"is typing…" in live chats (⚡). Off: they don\'t see when you type and you don\'t see when they do'),
+        tick('msgPins', 'Pinned messages: a Pin button on every message and a bar at the top of the chat'),
         el('div', { class: 'adm-note', style: 'margin-top:4px' }, 'Add chats by themselves when:'),
         ...[['autoDm', 'someone sends you a private message, or you send one'], ['autoMention', 'someone mentions you (@' + 'name)'],
             ['autoMsg', 'a message is posted on your profile, or you post one on someone\'s (not private)']].map(([key, label]) =>
@@ -2247,6 +2270,7 @@
   function closeThread() {
     if (!T) return;
     clearInterval(T.timer);
+    typeStop(); clearTimeout(T.tyT);
     liveStop(T);
     if (T.ro) T.ro.disconnect();
     dropVms(T.box);
@@ -2304,7 +2328,10 @@
     const olderBar = el('div', { class: 'adm-older' });
     const msgsEl = el('div', { class: 'adm-msgs' });
     const status = el('div', { class: 'adm-status' });
-    scroll.append(olderBar, msgsEl, status);
+    const typing = el('div', { class: 'adm-typing', hidden: true }, el('span', { class: 'adm-av' }),
+      el('div', { class: 'adm-tyb' }, el('span', { class: 'adm-tyn' }), el('i', {}), el('i', {}), el('i', {})));
+    const pinbar = el('div', { class: 'adm-pinbar', hidden: true });
+    scroll.append(olderBar, msgsEl, typing, status);
     const pill = el('button', { class: 'adm-newpill', type: 'button', hidden: true, onclick: () => { t.stick = true; stickBottom(t, true); } });
     const jump = el('button', { class: 'adm-jump', type: 'button', hidden: true, title: 'Jump to the newest message', onclick: () => { t.stick = true; stickBottom(t, true); } }, '↓');
     t.jump = jump;
@@ -2319,10 +2346,10 @@
     const emoji = buildEmoji(t), ytp = buildYt(t), gifp = buildGif(t);
     const ytbar = el('div', { class: 'adm-ytbar', hidden: true }, el('span', { class: 'adm-ytbt' }),
       el('button', { class: 'adm-btn adm-pri', type: 'button', title: 'Hear it together, in time with each other', onclick: () => ytJoin() }, 'Listen together'));
-    Object.assign(t, { scroll, olderBar, msgsEl, status, pill, ta, preview, hint, sendBtn: send, emoji, ytp, gifp, ytbar });
+    Object.assign(t, { scroll, olderBar, msgsEl, status, pill, ta, preview, hint, sendBtn: send, emoji, ytp, gifp, ytbar, typing, pinbar, pinAt: 0, pinOpen: false });
     const tools = buildTools(t);
     const compose = el('div', { class: 'adm-compose' }, emoji, ytp, gifp, tools, ta, preview, el('div', { class: 'adm-send-row' }, hint, send));
-    t.box = el('div', { class: 'adm-convo' }, find, ytbar, el('div', { class: 'adm-sw' }, scroll, pill, jump), compose);
+    t.box = el('div', { class: 'adm-convo' }, find, ytbar, pinbar, el('div', { class: 'adm-sw' }, scroll, pill, jump), compose);
     t.box.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'f') { e.preventDefault(); toggleFind(t, true); } });
     bodyEl.textContent = '';
     bodyEl.append(t.box);
@@ -2330,7 +2357,7 @@
     let draftTimer = 0;
     let xTimer = 0;
     ta.addEventListener('input', () => {
-      grow(t); showPreview(t);
+      grow(t); showPreview(t); typeTick(t);
       clearTimeout(xTimer); xTimer = setTimeout(() => xFixBox(t), 400);   // 1.7.7: webm(x.com link) -> the video file
       clearTimeout(draftTimer);
       draftTimer = setTimeout(() => { if (ta.value.trim()) store.set('adm:draft:' + t.id, ta.value); else store.del('adm:draft:' + t.id); }, 400);
@@ -3034,54 +3061,282 @@
     bar.querySelector('.adm-ytbt').textContent = '🎵 ' + who + (r.o.u === me ? ' are' : ' is') + ' listening to: ' + (s.ti || 'a YouTube video');
   }
   function ytStopWatch() { if (YT.es) { YT.es.close(); YT.es = null; } clearTimeout(YT.esT); YT.watch = 0; }
+  // the side room as a live stream. got(records, keys that were there before we looked, just written?)
+  function sideStream(k, tok, got, lost) {
+    const es = new EventSource(FB.db + '/' + LP + '/' + k.room2 + '/m.json?auth=' + encodeURIComponent(tok));
+    let data = {}, first = true, n = 0, old = new Set();
+    es._at = Date.now();
+    const changed = async fresh => {
+      const my = ++n, recs = [];
+      for (const [key, rec] of Object.entries(data)) {
+        if (!rec || typeof rec.c !== 'string' || typeof rec.v !== 'string') continue;
+        recs.push({ key, t: +rec.t || 0, w: String(rec.w || ''), o: await liveOpen(k, key, rec) });
+      }
+      if (my === n) got(es, recs, old, fresh);
+    };
+    const onPut = (ev, patch) => {
+      es._at = Date.now();
+      let d; try { d = JSON.parse(ev.data); } catch (e) { return; }
+      if (!d) return;
+      const parts = String(d.path || '/').split('/').filter(Boolean);
+      if (!parts.length) data = patch ? Object.assign(data, d.data || {}) : Object.assign({}, d.data || {});
+      else if (parts.length === 1) data[parts[0]] = d.data;
+      for (const key of Object.keys(data)) if (data[key] === null) { delete data[key]; liveOpened.delete(key); }
+      if (first) old = new Set(Object.keys(data));
+      changed(!first); first = false;
+    };
+    es.addEventListener('put', ev => onPut(ev, false));
+    es.addEventListener('patch', ev => onPut(ev, true));
+    es.addEventListener('keep-alive', () => { es._at = Date.now(); });
+    const gone = () => lost(es);
+    es.addEventListener('auth_revoked', gone); es.addEventListener('cancel', gone); es.onerror = gone;
+    return es;
+  }
+  const sideAlive = es => !!es && es.readyState !== 2 && Date.now() - es._at < 75e3;   // silent for 75 s: start it again
   async function ytWatch(id) {
-    if (YT.watch === id && YT.es && YT.es.readyState !== 2) return;
+    if (YT.watch === id && sideAlive(YT.es)) return;
     ytStopWatch();
     YT.watch = id;
     const k = await ytKey(id).catch(() => null);
     if (!k || YT.watch !== id) return;
     let a; try { a = await fbToken(); } catch (e) { return; }
     if (YT.watch !== id || YT.es) return;
-    const es = YT.es = new EventSource(FB.db + '/' + LP + '/' + k.room2 + '/m.json?auth=' + encodeURIComponent(a.tok));
-    let data = {}, first = true, n = 0;
-    const changed = async fresh => {
-      const my = ++n, uid = fbUid();
+    YT.es = sideStream(k, a.tok, (es, recs, old, fresh) => {
+      if (YT.es !== es) return;
+      const uid = fbUid();
       let top = null;
       const mineNow = [];
-      for (const [key, rec] of Object.entries(data)) {
-        if (!rec || typeof rec.c !== 'string' || typeof rec.v !== 'string') continue;
-        if (rec.w === uid) mineNow.push([key, +rec.t || 0]);
-        const o = await liveOpen(k, key, rec);
-        if (o && o.s && (!top || (+rec.t || 0) > top.t)) top = { id, key, t: +rec.t || 0, o };
+      for (const r of recs) {
+        if (r.w === uid && (!r.o || r.o.s)) mineNow.push([r.key, r.t]);
+        if (r.o && r.o.s && (!top || r.t > top.t)) top = { id, key: r.key, t: r.t, o: r.o };
       }
-      if (my !== n || YT.es !== es) return;
+      sideGot(id, k, recs, old);
       // my own older records are tidied away (one is enough)
       mineNow.sort((x, y) => x[1] - y[1]);
       for (const [key] of mineNow) if (!YT.mine.includes(key)) YT.mine.push(key);
       if (!top) { if (YT.rem && YT.rem.id === id) YT.rem = null; ytBar(); return; }
       const isNew = !YT.rem || YT.rem.key !== top.key;
-      if (isNew && fresh && !YT.offOk) YT.off = top.t + 200 - Date.now();   // just written: Firebase's clock, near enough
+      if (isNew && fresh && !YT.offOk && !old.has(top.key)) YT.off = top.t + 200 - Date.now();   // just written: Firebase's clock, near enough
       YT.rem = top;
       if (isNew && YT.shared === id) ytApply(top);
       ytBar();
-    };
-    const onPut = (ev, patch) => {
-      let d; try { d = JSON.parse(ev.data); } catch (e) { return; }
-      if (!d) return;
-      const parts = String(d.path || '/').split('/').filter(Boolean);
-      if (!parts.length) data = patch ? Object.assign(data, d.data || {}) : Object.assign({}, d.data || {});
-      else if (parts.length === 1) { if (d.data === null) delete data[parts[0]]; else data[parts[0]] = d.data; }
-      for (const key of Object.keys(data)) if (data[key] === null) delete data[key];
-      changed(!first); first = false;
-    };
-    es.addEventListener('put', ev => onPut(ev, false));
-    es.addEventListener('patch', ev => onPut(ev, true));
-    const again = () => { if (YT.es !== es) return; es.close(); YT.es = null; YT.esT = setTimeout(() => { if (YT.watch === id && !YT.es) { YT.watch = 0; ytWatch(id); } }, 5000); };
-    es.addEventListener('auth_revoked', again); es.addEventListener('cancel', again); es.onerror = again;
+    }, es => {
+      if (YT.es !== es) return;
+      es.close(); YT.es = null;
+      YT.esT = setTimeout(() => { if (YT.watch === id && !YT.es) { YT.watch = 0; ytWatch(id); } }, 5000);
+    });
+  }
+
+  // ---- 1.9.6: "is typing" and pinned messages ------------------------------------------------
+  // Both use the live chat's side room, scrambled with the chat's key like everything else there. AniList itself has
+  // no way to tell anyone that you are typing, so that part needs live chat. Pins work in every chat: in a live chat
+  // both of you see the same ones, elsewhere they stay in this browser.
+  // The open chat has its own stream only while you listen together with somebody in ANOTHER chat.
+  const SD = { id: 0, es: null, wait: 0 };
+  function sideStop() { if (SD.es) { SD.es.close(); SD.es = null; } clearTimeout(SD.wait); SD.id = 0; }
+  async function sideFollow() {
+    const id = T && YT.shared && YT.shared !== T.id && liveKeyRaw(T.id) ? T.id : 0;
+    if (!id) { sideStop(); return; }
+    if (SD.id === id && sideAlive(SD.es)) return;
+    sideStop();
+    SD.id = id;
+    const k = await ytKey(id).catch(() => null);
+    let a; try { a = await fbToken(); } catch (e) { return; }
+    if (!k || SD.id !== id || SD.es) return;
+    SD.es = sideStream(k, a.tok, (es, recs, old) => { if (SD.es === es) sideGot(id, k, recs, old); }, es => {
+      if (SD.es !== es) return;
+      es.close(); SD.es = null;
+      SD.wait = setTimeout(() => { if (SD.id === id) { SD.id = 0; sideFollow(); } }, 5000);
+    });
+  }
+  const sideNow = () => Date.now() + (YT.offOk ? YT.off : 0);
+  // one new record of mine in, my old ones out, in one go. Returns the new record's name.
+  async function sidePut(id, o, drop) {
+    const k = await ytKey(id);
+    if (!k) throw new Error('live chat is not on');
+    const up = {};
+    for (const x of drop || []) up[x] = null;
+    let key = '';
+    if (o) {
+      const i = info[id] || {}, mine = [i.from, i.to].find(x => x && x.id === me) || { name: 'Your friend' };
+      const sealed = await liveSeal(k, Object.assign({ u: me, n: mine.name }, o)), a = await fbToken();
+      key = 'z' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+      up[key] = Object.assign(sealed, { t: { '.sv': 'timestamp' }, w: a.uid });
+    }
+    if (!Object.keys(up).length) return '';
+    const r = await fbReq('/' + LP + '/' + k.room2 + '/m', 'PATCH', up);
+    if (!r.ok) throw new Error('live chat refused it (' + r.status + ')');
+    const j = await r.json().catch(() => null);
+    if (key && j && j[key] && +j[key].t) { YT.off = j[key].t - Date.now(); YT.offOk = true; }
+    return key;
+  }
+  function sideGot(id, k, recs, old) {
+    const uid = fbUid(), drop = [];
+    // typing: only what was written while we look (a record left behind by a closed browser means nothing)
+    const ty = recs.filter(r => r.o && r.o.ty);
+    if (T && T.id === id) typeShow(T, ty.filter(r => r.w !== uid && +r.o.u !== me && !old.has(r.key)).sort((x, y) => y.t - x.t)[0]);
+    for (const r of ty) if (r.w === uid && r.key !== TY.key && sideNow() - r.t > 60e3) drop.push(r.key);
+    // pins: everybody's list put together, the newest change of each message counts
+    const pr = recs.filter(r => r.o && r.o.pm && typeof r.o.pm === 'object').sort((x, y) => y.t - x.t);
+    const there = {};
+    for (const r of pr) pinMerge(there, pinClean(r.o.pm));
+    const have = pinsRaw(id), before = JSON.stringify(have), had = new Set(pinsOf(id).map(x => x.k));
+    pinMerge(have, there);
+    if (JSON.stringify(have) !== before) {
+      pinSave(id, have);
+      if (T && T.id === id) {
+        const nu = pinsOf(id).find(x => !had.has(x.k) && x.by !== me);
+        if (nu && ui.msgPins !== false && pr.some(r => !old.has(r.key))) flash(T, (nu.byn || 'Your friend') + ' pinned a message');
+        render(T);
+      }
+    }
+    PINREC[id] = pr.filter(r => r.w === uid).map(r => r.key);
+    for (const key of PINREC[id].slice(1)) drop.push(key);
+    if (drop.length) sidePut(id, null, drop).catch(() => {});
+    if (ui.msgPins !== false && Object.keys(have).some(x => !there[x] || have[x].at > there[x].at)) pinPutSoon(id);
+  }
+
+  // -- typing
+  const TY = { id: 0, key: '', at: 0, n: 0, stopT: 0, q: Promise.resolve() };
+  function typeTick(t) {
+    if (ui.typing === false || !me || !liveKeyRaw(t.id)) return;
+    if (!t.ta.value.trim()) { typeStop(); return; }
+    clearTimeout(TY.stopT); TY.stopT = setTimeout(typeStop, 6000);     // you stopped for 6 s
+    if (TY.id === t.id && Date.now() - TY.at < 3500) return;           // told them a moment ago
+    if (TY.id && TY.id !== t.id) { typeStop(); TY.stopT = setTimeout(typeStop, 6000); }
+    TY.id = t.id; TY.at = Date.now();
+    typeRun(t.id, true);
+  }
+  function typeStop() {
+    clearTimeout(TY.stopT);
+    if (!TY.id) return;
+    const id = TY.id; TY.id = 0; TY.at = 0;
+    typeRun(id, false);
+  }
+  function typeRun(id, on) {                                           // one after the other, so "stopped" never lands before "typing"
+    const my = ++TY.n;
+    TY.q = TY.q.then(async () => {
+      if (on && my !== TY.n) return;
+      const was = TY.key ? [TY.key] : [];
+      if (on || was.length) TY.key = await sidePut(id, on ? { ty: 1 } : null, was);
+    }).catch(() => {});
+  }
+  function typeShow(t, r) {
+    if (!t.typing) return;
+    if (ui.typing === false) r = null;
+    if (!r) { typeHide(t); return; }
+    if (t.tyKey === r.key) return;
+    t.tyKey = r.key;
+    const o = otherOf(info[t.id]) || {}, stick = t.stick;
+    t.typing.querySelector('.adm-av').style.cssText = avStyle(+r.o.u === o.id ? o.av : '');
+    t.typing.querySelector('.adm-tyn').textContent = String(r.o.n || o.name || 'Your friend').slice(0, 30) + ' is typing';
+    t.typing.hidden = false;
+    if (stick) stickBottom(t);
+    clearTimeout(t.tyT); t.tyT = setTimeout(() => typeHide(t), 8000);  // no news for 8 s: gone
+  }
+  function typeHide(t) { clearTimeout(t.tyT); if (t.typing) t.typing.hidden = true; }
+
+  // -- pins: adm:mpins:<chat> = { <message>: { at, by, byn, u, n, s, t } } and { at, off: 1 } for a taken-away one
+  const PIN_MAX = 20, PINREC = {};
+  const pinKey = m => m.origin ? 'o' : m.live ? 'l' + m.tms : 'r' + m.id;   // a live message keeps its exact time in the AniList copy
+  const pinsRaw = id => store.get('adm:mpins:' + id, null) || {};
+  const pinsOf = id => Object.entries(pinsRaw(id)).filter(([, x]) => !x.off).map(([k, x]) => Object.assign({ k }, x)).sort((a, b) => b.at - a.at);
+  const cut = (x, n) => Array.from(String(x == null ? '' : x)).slice(0, n).join('');
+  const pinText = m => cut(snip(m.md != null ? String(m.md) : String(m.html || '').replace(/<[^>]+>/g, ' ')), 140);
+  function pinClean(pm) {                                              // what comes from the other browser is only taken in this shape
+    const out = {};
+    for (const [k, x] of Object.entries(pm).slice(0, 200)) {
+      if (!/^(o|[lr]\d{1,16})$/.test(k) || !x || !(+x.at > 0) || +x.at > 9e15) continue;
+      out[k] = x.off ? { at: +x.at, off: 1 } : { at: +x.at, by: +x.by || 0, byn: cut(x.byn, 30), u: +x.u || 0, n: cut(x.n, 30), s: cut(x.s, 140), t: +x.t || 0 };
+    }
+    return out;
+  }
+  function pinMerge(into, from) { for (const k of Object.keys(from)) if (!into[k] || from[k].at > into[k].at) into[k] = from[k]; }
+  function pinSave(id, pins) {
+    const all = Object.entries(pins).sort((a, b) => b[1].at - a[1].at);
+    const keep = [...all.filter(x => !x[1].off).slice(0, PIN_MAX), ...all.filter(x => x[1].off).slice(0, 60)];
+    store.set('adm:mpins:' + id, Object.fromEntries(keep));
+  }
+  const pinT = {};
+  function pinPutSoon(id) {
+    if (!liveKeyRaw(id)) return;
+    clearTimeout(pinT[id]);
+    pinT[id] = setTimeout(() => sidePut(id, { pm: pinsRaw(id) }, PINREC[id]).then(key => { PINREC[id] = [key]; }).catch(() => {}), 150);   // (failed: tried again with the next news)
+  }
+  function pinSet(t, k, m) {                                           // m = pin it, none = take it away
+    const pins = pinsRaw(t.id), was = pins[k], at = Math.max(sideNow(), was ? was.at + 1 : 0);
+    if (m) {
+      if (pinsOf(t.id).length >= PIN_MAX) { flash(t, PIN_MAX + ' pinned messages at most: unpin one first'); return; }
+      const i = info[t.id] || {}, mine = [i.from, i.to].find(x => x && x.id === me) || {};
+      pins[k] = { at, by: me, byn: cut(mine.name, 30), u: m.uid, n: cut(m.name, 30), s: pinText(m), t: m.t };
+    } else {
+      if (!was || was.off) return;
+      pins[k] = { at, off: 1 };
+    }
+    pinSave(t.id, pins);
+    render(t);
+    pinPutSoon(t.id);
+    flash(t, (m ? 'Pinned' : 'Unpinned') + (liveKeyRaw(t.id) ? ' for both of you' : m ? ' (only you see it: live chat ⚡ is not on here)' : ''));
+  }
+  function drawPins(t) {
+    const bar = t.pinbar, l = ui.msgPins === false ? [] : pinsOf(t.id);
+    if (!bar) return;
+    if (l.length < 2) t.pinOpen = false;
+    const top = l.length ? l[0].k + '|' + l[0].at : '';
+    if (t.pinTop !== top || !(t.pinAt < l.length)) { t.pinTop = top; t.pinAt = 0; }   // a new pin shows first
+    const now = new Map((t.cur || []).map(m => [pinKey(m), m]));
+    const text = x => { const m = now.get(x.k); return (m ? pinText(m) : x.s) || 'a message'; };   // an edited message shows its new text
+    const sig = JSON.stringify([t.pinOpen, t.pinAt, l.map(x => [x.k, x.n, text(x)])]);
+    if (t.pinSig === sig) return;
+    t.pinSig = sig;
+    bar.hidden = !l.length;
+    bar.textContent = '';
+    if (!l.length) return;
+    const both = liveKeyRaw(t.id) ? ' (for both of you)' : '';
+    const un = x => el('button', { class: 'adm-pinx', type: 'button', title: 'Unpin' + both, onclick: () => pinSet(t, x.k) }, '×');
+    const line = x => [el('b', {}, x.n || '?'), ' ' + text(x)];
+    const x = l[t.pinAt];
+    bar.append(el('div', { class: 'adm-pinrow' }, el('span', {}, '📌'),
+      el('button', { class: 'adm-pint', type: 'button', title: 'Pinned message: click to go to it', onclick: () => { pinJump(t, x); if (l.length > 1) { t.pinAt = (t.pinAt + 1) % l.length; drawPins(t); } } }, ...line(x)),
+      l.length > 1 ? el('button', { class: 'adm-pinn', type: 'button', title: 'All pinned messages', onclick: () => { t.pinOpen = !t.pinOpen; drawPins(t); } }, (t.pinAt + 1) + '/' + l.length + (t.pinOpen ? ' ▴' : ' ▾')) : un(x)));
+    if (t.pinOpen) bar.append(el('div', { class: 'adm-pinlist' }, ...l.map(y => el('div', { class: 'adm-pinrow' },
+      el('button', { class: 'adm-pint', type: 'button', title: (y.byn ? 'Pinned by ' + y.byn + '. ' : '') + 'Click to go to it', onclick: () => { t.pinOpen = false; drawPins(t); pinJump(t, y); } }, ...line(y)),
+      el('span', { class: 'adm-pind' }, y.t ? dayLabel(y.t) : ''), un(y)))));
+  }
+  // go to a pinned message; further back than what is shown: older messages are loaded until it is there
+  async function pinJump(t, x) {
+    if (t.pinBusy) return;
+    t.pinBusy = true;
+    const look = () => (t.cur || []).find(m => pinKey(m) === x.k);
+    let m = look(), asked = 0;
+    try {
+      for (let n = 0; !m && n < 60 && T === t; n++) {
+        if (n === 0) flash(t, 'Looking for it…');
+        if (!t.fresh || t.olderBusy) { if (n > 40) break; await liveWait(250); m = look(); continue; }
+        const first = t.msgs.slice(-t.shown)[0];
+        if (x.k !== 'o' && first && first.t < x.t - 5) break;          // already past its place: it is gone
+        const was = t.shown + '|' + t.msgs.length + '|' + t.minPage, web = t.msgs.length <= t.shown;
+        if (web && ++asked > 6) break;                                 // gentle on AniList
+        await loadOlder(t);
+        m = look();
+        if (!m && was === t.shown + '|' + t.msgs.length + '|' + t.minPage) break;
+      }
+    } finally { t.pinBusy = false; }
+    if (T !== t) return;
+    if (!m) { flash(t, asked > 6 ? 'It is further back: click again to keep looking' : 'That message is not there any more'); return; }
+    if (asked || t.hint.textContent === 'Looking for it…') flash(t, 'Found it');
+    const row = t.els.get(m.origin ? 'o' : m.id);
+    if (!row) return;
+    t.stick = false;
+    const sc = t.scroll, r = row.getBoundingClientRect(), f = sc.getBoundingClientRect();
+    sc.scrollTo({ top: sc.scrollTop + (r.top - f.top) * (sc.clientHeight / (f.height || 1)) - Math.max(12, (sc.clientHeight - row.offsetHeight) / 3), behavior: 'smooth' });
+    row.classList.remove('adm-pinflash'); void row.offsetWidth; row.classList.add('adm-pinflash');
+    setTimeout(() => row.classList.remove('adm-pinflash'), 2200);
   }
   // the chat you look at is watched (for the bar); while you listen together, that chat is
   function ytFollow() {
     const id = YT.shared || (T && liveKeyRaw(T.id) ? T.id : 0);
+    sideFollow();
     if (!id) { ytStopWatch(); ytBar(); return; }
     ytWatch(id);
     ytBar();
@@ -3229,6 +3484,7 @@
     const acts = el('div', { class: 'adm-acts' },
       m.live ? null : el('span', { class: 'adm-act', 'data-act': 'like', title: 'Like' }, m.liked ? '♥' : '♡'),
       el('span', { class: 'adm-act', 'data-act': 'quote', title: 'Reply with a quote of this message' }, 'Reply'),
+      el('span', { class: 'adm-act', 'data-act': 'pin' }, 'Pin'),
       m.origin || (m.live && !liveMine(m)) ? null : el('span', { class: 'adm-act adm-own', 'data-act': 'edit', title: 'Edit your message' }, 'Edit'),
       m.origin || (m.live && !liveMine(m)) ? null : el('span', { class: 'adm-act adm-own adm-del', 'data-act': 'del', title: 'Delete your message' }, 'Delete'));
     const text = el('div', { class: 'adm-text' });
@@ -3245,7 +3501,12 @@
   function updateEl(t, row, m) {
     row.classList.toggle('adm-mine', !!me && m.uid === me);
     const tm = row.querySelector('.adm-tm');
-    tm.textContent = clock(m.t) + (m.origin ? ' · first message' : '') + (m.edited ? ' · edited' : '') + (m.live ? ' ⚡' : '');
+    const pinned = !!t.pinSet && t.pinSet.has(pinKey(m)), pin = row.querySelector('[data-act="pin"]');
+    pin.hidden = ui.msgPins === false;
+    pin.textContent = pinned ? 'Unpin' : 'Pin';
+    pin.title = (pinned ? 'Unpin it' : 'Pin it to the top of the chat') + (liveKeyRaw(t.id) ? ', for both of you' : ', only for you (live chat ⚡ is not on here)');
+    row.classList.toggle('adm-pinned', pinned);
+    tm.textContent = (pinned ? '📌 ' : '') + clock(m.t) + (m.origin ? ' · first message' : '') + (m.edited ? ' · edited' : '') + (m.live ? ' ⚡' : '');
     if (m.live) tm.title = (m.p === 'copy' ? 'Live message (saved in the AniList chat) · ' : 'Live message (copied into the AniList chat after 5 quiet minutes) · ') + new Date(m.t * 1000).toLocaleString();
     else tm.title = new Date(m.t * 1000).toLocaleString();
     const like = row.querySelector('[data-act="like"]');
@@ -3277,6 +3538,8 @@
     if (atStart && i.origin) list.push(i.origin);
     list.push(...vis.filter(m => !isKeyMsg(m) && !isCopyMsg(m)), ...live, ...copied);
     list.sort(byTime);
+    t.cur = list;
+    t.pinSet = new Set(ui.msgPins === false ? [] : pinsOf(t.id).map(x => x.k));
     const frag = [];
     let prev = null, prevDay = '';
     for (const m of list) {
@@ -3322,6 +3585,7 @@
     const lastT = list.length ? list[list.length - 1].t : 0;
     if (lastT || t.fresh) t.popT = Math.max(t.popT || 0, lastT, 1);
     if (t.find) { if (t.find.q) runFind(t, false); else markFind(t); }
+    drawPins(t);
   }
 
   function hideOlder(t) {
@@ -3413,6 +3677,7 @@
       if (fx.bad.length) { t.hint.textContent = 'That X post has no video I can find - take the webm( ) away to send it as a link'; t.hint.classList.add('adm-bad'); return; }
     }
     if (!token()) { t.hint.textContent = 'Log in to AniList first'; t.hint.classList.add('adm-bad'); return; }
+    typeStop();
     t.sending = true; t.sendBtn.disabled = true; t.sendBtn.textContent = 'Sending…';
     t.emoji.hidden = true; t.ytp.hidden = true; t.gifp.hidden = true;
     try {
@@ -3487,6 +3752,11 @@
     const act = e.target.closest('[data-act]');
     if (!act) return;
     const row = act.closest('.adm-m');
+    if (act.dataset.act === 'pin') {
+      const pm = (t.cur || []).find(x => String(x.origin ? 'o' : x.id) === row.dataset.id);
+      if (pm) pinSet(t, pinKey(pm), t.pinSet.has(pinKey(pm)) ? null : pm);
+      return;
+    }
     if (String(row.dataset.id).startsWith('L')) { const lm = liveMsgsOf(t.id).concat(copiedOf(t.id, t.msgs)).find(x => x.id === row.dataset.id); if (!lm) return; if (act.dataset.act === 'quote') quoteMsg(t, lm); else if (act.dataset.act === 'edit') startEdit(t, lm, row); else if (act.dataset.act === 'del') askDelete(t, lm, row); return; }
     const id = row.dataset.id === 'o' ? 'o' : +row.dataset.id;
     const m = id === 'o' ? (info[t.id] || {}).origin : t.byId.get(id);
@@ -3566,13 +3836,14 @@
       el('button', { class: 'adm-btn', type: 'button', onclick: () => box.remove() }, 'No'),
       el('button', { class: 'adm-btn adm-pri', type: 'button', style: 'background:rgb(var(--color-red))', onclick: async () => {
         try {
-          if (m.live) { await liveDelete(t, m); render(t); return; }
+          if (m.live) { await liveDelete(t, m); render(t); pinSet(t, pinKey(m)); return; }
           const d = await gql(Q_DEL, { id: m.id });
           if (d.DeleteActivityReply && d.DeleteActivityReply.deleted) {
             setMsgs(t, t.msgs.filter(x => x.id !== m.id));
             t.count = Math.max(0, t.count - 1);
             remember(t.id, t.count, t.msgs);
             render(t);
+            pinSet(t, pinKey(m));                                      // a deleted message is not pinned any more
           }
         } catch (e) { box.firstChild.textContent = 'Delete failed: ' + e.message + ' '; }
       } }, 'Delete'));
@@ -3598,6 +3869,7 @@
     else if (e.key === 'adm:sounds' || e.key === 'adm:drop') { /* the list below redraws with the new names */ }
     else if (e.key.startsWith('adm:lm:')) { if (T && e.key === 'adm:lm:' + T.id) liveUpdated(T); }
     else if (e.key.startsWith('adm:lk:')) { if (T && e.key === 'adm:lk:' + T.id) { convoHead(); liveStream(T); } }
+    else if (e.key.startsWith('adm:mpins:')) { if (T && e.key === 'adm:mpins:' + T.id) render(T); return; }
     else if (e.key.startsWith('adm:m:')) { if (T && e.key === 'adm:m:' + T.id && changedOutside(T)) refreshOpen(T, true); }
     else return;
     renderBadge();

@@ -18,6 +18,8 @@ Your private AniList message chats as DMs: a small chat button in the bottom-rig
 - **Background** in ⋯: Default, Dark, Light, AniList (your site theme's colour) or **your own picture** (shown whole, with a Darken slider; it stays in your browser)
 - New messages pop in, and a ↓ button jumps back to the newest message when you have scrolled up
 - **Search** a chat: 🔍 in the top bar or Ctrl+F (Enter = older match, **Older** searches further back)
+- **"… is typing"** in live chats (⚡), for both of you (switch in ⋯, on)
+- **Pinned messages**: Pin on any message puts it in a bar at the top of the chat; click it to go there. In live chats you both see the same pins, elsewhere only you do (switch in ⋯, on)
 - **Pin** chats to the top of the list (hover a chat, press 📌)
 - **Chats added by themselves** (switches under ⋯): a private message to or from you (on), a mention of you (off), a public message on your profile or one you post on someone's (off). Only what comes after a switch is on; a chat you removed comes back only with a newer message
 - **Your chat list stays** after logging out of AniList or a browser that wipes site data on close (a copy for your account is kept in Tampermonkey's own storage)
