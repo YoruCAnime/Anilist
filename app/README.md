@@ -9,7 +9,7 @@ AniList on your phone, like an app. One install, with [AniList DMs](../dms), the
 
 - **Bottom bar**: Home · Watching · Search · Alerts · Me. The phone's Back button works like in an app
 - **Home**: what you're watching and reading as wide banner art with **+1** right on it, new anime / manga, plus a **Forum** tab (forum activity, new threads, recent reviews)
-- **Feed**: Following / Global. Double-tap a post to like it, or like **the last 1 hour to 1 week** of posts in one go (the heart at the top: one a second, with Stop; it waits when AniList asks, and carries on later if the page was closed). Long runs of updates by one person are folded. Follow people right from Global. Replies open under the post, with emojis and GIFs. Pull down to refresh
+- **Feed**: Following / Global. Double-tap a post to like it, or like **the last 1 hour to 1 week** of posts in one go (the heart at the top: a safe 26 a minute, with Stop; it steps aside while you browse, waits when AniList asks, and carries on later if the page was closed). Long runs of updates by one person are folded. Follow people right from Global. Replies open under the post, with emojis and GIFs. Pull down to refresh
 - **Watching**: new episodes for you with a **+1** button (and Undo), countdowns, this week's airing, Planning with Start. Manga too
 - **Search**: trending and this season's anime; tap **Watch** or **+ Plan** to add one, tap a cover for status, episodes and score
 - **Alerts**: notifications with pictures of what was liked, likes grouped by post and by person, Follow back
