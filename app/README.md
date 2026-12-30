@@ -26,4 +26,4 @@ AniList on your phone, like an app. One install, with [AniList DMs](../dms), the
 3. Already have DMs, the GIF Picker, Like Previews or Chat View? Switch those off in Tampermonkey (the app has them).
 
 Works on PC too (Tampermonkey, same link): the bar shows in narrow windows, or set **Me > ⚙ > App mode > Always**.
-Tampermonkey keeps it updated.
+**Updates**: a green dot on your picture means a new version is out: **Me > ⚙ > Update**. Tampermonkey also updates it by itself.
