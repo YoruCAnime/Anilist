@@ -2,7 +2,7 @@
 // @name         AniList DMs
 // @namespace    exos.anilist.dms
 // @author       YoruC
-// @version      1.9.6
+// @version      1.9.7
 // @description  Your private AniList message conversations as DMs: a chat button bottom right, newest messages, a red number for new ones, live preview, emojis, likes, reply / edit / delete. Add conversations with +.
 // @homepageURL  https://github.com/YoruCAnime/Anilist/tree/main/dms
 // @updateURL    https://raw.githubusercontent.com/YoruCAnime/Anilist/refs/heads/main/dms/anilist-dms.user.js
@@ -92,13 +92,15 @@
   const CACHE_KEEP = 40;       // messages remembered per conversation for instant opening
   const GROUP_GAP = 600;       // seconds: back-to-back messages by the same person closer than this share one name / picture
 
-  const VERSION = '1.9.6'; // the same as @version above
+  const VERSION = '1.9.7'; // the same as @version above
   // YoruC's conversations: on the first start they are added for whoever is IN them (the two people of each),
   // nobody else (AniList doesn't show private messages to others, and the script checks you are one of the two).
   const DEFAULT_THREADS = [1191588367, 1186054861];
   const REPO_RAW = 'https://raw.githubusercontent.com/YoruCAnime/Anilist/refs/heads/main/dms/'; // refs/heads: no 5-min CDN cache
 
   // ---- small helpers ----------------------------------------------------------
+  // 1.9.7: the live chat keys (and this browser's live sign-in) also go into Tampermonkey's storage, see liveKeep below
+  const LIVE_KEEP = /^adm:(lk|lkid|lnid|liveoff):\d+$|^adm:fb$/;
   const store = {
     get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) {
@@ -113,14 +115,39 @@
         } catch (e2) {}
       }
       if (BACKUP_KEYS.includes(k)) contactsBackupSoon();
+      if (LIVE_KEEP.test(k)) liveKeep(k, v);
     },
-    del(k) { try { localStorage.removeItem(k); } catch (e) {} },
+    del(k) { try { localStorage.removeItem(k); } catch (e) {} if (LIVE_KEEP.test(k)) liveKeep(k, null, true); },
   };
   // 1.7.9: Tampermonkey's own storage: it survives logout and browsers that wipe a site's data on close
   const gm = {
     get(k, d) { try { return typeof GM_getValue === 'function' ? GM_getValue(k, d) : d; } catch (e) { return d; } },
     set(k, v) { try { if (typeof GM_setValue === 'function') GM_setValue(k, v); } catch (e) {} },
   };
+  // 1.9.7: ⚡ stays on. A browser that wipes anilist.co's data lost the live keys; in a long chat the key reply is far
+  // outside the newest messages, so it was not found again and ⚡ had to be pressed every time. One copy of them lives
+  // in Tampermonkey's storage and is put back when the page has none.
+  function liveKeep(k, v, del) {
+    if (typeof GM_setValue !== 'function') return;
+    try {
+      const o = gm.get('adm_livekeys', null) || {};
+      if (del) { if (!(k in o)) return; delete o[k]; }
+      else { if (JSON.stringify(o[k]) === JSON.stringify(v)) return; o[k] = v; }
+      gm.set('adm_livekeys', o);
+    } catch (e) {}
+  }
+  if (typeof GM_setValue === 'function') {
+    try {
+      const o = gm.get('adm_livekeys', null) || {};
+      let ch = false;
+      for (const k in o) if (LIVE_KEEP.test(k) && localStorage.getItem(k) == null) localStorage.setItem(k, JSON.stringify(o[k]));   // wiped: back
+      for (let i = 0; i < localStorage.length; i++) {                                 // the first run of 1.9.7: what is here goes in
+        const k = localStorage.key(i);
+        if (k && LIVE_KEEP.test(k) && !(k in o)) { try { o[k] = JSON.parse(localStorage.getItem(k)); ch = true; } catch (e) {} }
+      }
+      if (ch) gm.set('adm_livekeys', o);
+    } catch (e) {}
+  }
   const AUTO_KEYS = ['autoDm', 'autoMention', 'autoMsg', 'hideNotif', 'notify', 'typing', 'msgPins'];
   const BACKUP_KEYS = ['adm:ui', 'adm:threads', 'adm:info', 'adm:pins', 'adm:me', 'adm:seen', 'adm:lseen'];
   let backupReady = false, backupTimer = 0; // nothing is backed up before start-up has checked the backup (a wiped list must not overwrite it)
@@ -154,7 +181,7 @@
     }, 1500);
   }
   const touch = matchMedia('(pointer: coarse)').matches;
-  const ui = Object.assign({ open: false, thread: 0, big: false, enterSends: !touch, smartPaste: true, preview: true, min: false, sound: true, soundPick: 'new', volume: 0.15, notify: true, typing: true, msgPins: true, textSize: 1,
+  const ui = Object.assign({ open: false, thread: 0, big: false, enterSends: !touch, smartPaste: true, preview: true, min: false, sound: true, soundPick: 'new', volume: 0.15, notify: true, typing: true, msgPins: true, liveAuto: true, textSize: 1,
     autoDm: true, autoMention: false, autoMsg: false, hideNotif: true }, store.get('adm:ui', {}));
   const saveUi = () => store.set('adm:ui', ui);
   let info = store.get('adm:info', {});
@@ -1508,10 +1535,11 @@
   function liveFindKey(id, msgs) {
     const k = (msgs || []).filter(isKeyMsg).sort((a, b) => a.id - b.id).pop();
     if (!k || k.id <= store.get('adm:lkid:' + id, 0)) return;
+    const same = liveKeyRaw(id) === k.md.match(LIVE_RE)[1];   // 1.9.7: the same key posted again (liveKeyNear) changes nothing for you
     store.set('adm:lk:' + id, k.md.match(LIVE_RE)[1]);
     if (T && T.id === id) setTimeout(ytFollow, 0);
     store.set('adm:lkid:' + id, k.id);
-    store.del('adm:liveoff:' + id);
+    if (!same) store.del('adm:liveoff:' + id);
     const heard = store.get('adm:lheard', {});
     if (heard[id] === undefined) { heard[id] = Date.now() - 60e3; store.set('adm:lheard', heard); }
     if (T && T.id === id) { convoHead(); liveStream(T); }
@@ -1674,6 +1702,36 @@
     if (liveOn(t.id)) store.set('adm:liveoff:' + t.id, true); else store.del('adm:liveoff:' + t.id);
     convoHead();
     flash(t, liveOn(t.id) ? 'Live chat is on' : 'Sending through AniList again (live messages still arrive)');
+  }
+  // 1.9.7: ⚡ is kept per chat, so every NEW chat with the same friend started with it off. Now a chat that is newer
+  // than a chat where you two are live turns it on by itself (once per chat; turning it off by hand stays off).
+  function liveAuto(t) {
+    if (!ui.liveAuto || T !== t || t.liveBusy || !me || liveKeyRaw(t.id)) return;
+    const i = info[t.id] || {};
+    if (i.kind !== 'message' || i.locked || !i.from || !i.to || !(i.private || i.from.id === me || i.to.id === me)) return;
+    const other = otherOf(i);
+    if (!other || !other.id || other.id === me) return;
+    const tried = store.get('adm:lauto', {});
+    if (tried[t.id]) return;
+    const pal = threads.some(id => { const o = otherOf(info[id] || {}); return id < t.id && o && o.id === other.id && liveOn(id); });
+    if (!pal) return;
+    tried[t.id] = Date.now(); store.set('adm:lauto', tried);
+    liveStart(t);
+  }
+  // 1.9.7: "my ⚡ is on, why is theirs off?" A plugin finds the key in the newest replies it loads. Once the key reply is
+  // far back, a browser that lost the key (wiped data, another device) never saw it again. The plugin that still has
+  // it posts the same key again as one hidden reply when the old one is out of sight (at most every 10 minutes; the
+  // person with the lower AniList number goes first, the other only if it is still missing 90 s later).
+  function liveKeyNear(t) {
+    const id = t.id, i = info[id] || {};
+    if (T !== t || !i.private || !me || t.liveBusy || !liveOn(id) || !store.get('adm:lkid:' + id, 0)) return;
+    if (t.count < PER || t.msgs.some(isKeyMsg)) { t.keyGone = 0; return; }
+    const other = otherOf(i), now = Date.now();
+    if (!other || !other.id || now - store.get('adm:lkre:' + id, 0) < 10 * 60e3) return;
+    if (me > other.id) { t.keyGone = t.keyGone || now; if (now - t.keyGone < 90e3) return; }
+    store.set('adm:lkre:' + id, now);
+    gql(Q_SEND, { a: id, t: '⚡ Live chat on (AniList DMs plugin) `dmslive:' + liveKeyRaw(id) + '`' })
+      .then(d => { if (d.SaveActivityReply) { liveFindKey(id, [slim(d.SaveActivityReply)]); if (T === t) refreshOpen(t, true); } }).catch(() => {});
   }
   function liveBtn(i) {
     if (!T || i.kind !== 'message' || i.locked || !i.from || !i.to || !(i.private || i.from.id === me || i.to.id === me)) return null; // 1.8.0: public chats too
@@ -1898,6 +1956,7 @@
         updRow(),
         tick('enterSends', 'Enter sends (Shift+Enter = new line). Off: Ctrl+Enter sends'),
         tick('smartPaste', 'Pasting a GIF, picture, video or YouTube link adds it as a picture / player'),
+        tick('liveAuto', 'Live chat (⚡) turns on by itself in a new chat with someone you already chat live with'),
         tick('typing', '"is typing…" in live chats (⚡). Off: they don\'t see when you type and you don\'t see when they do'),
         tick('msgPins', 'Pinned messages: a Pin button on every message and a bar at the top of the chat'),
         el('div', { class: 'adm-note', style: 'margin-top:4px' }, 'Add chats by themselves when:'),
@@ -3649,6 +3708,8 @@
         t.count = count; t.error = '';
         remember(id, count, t.msgs);
         render(t);
+        liveAuto(t);
+        liveKeyNear(t);
         const theirs = added.filter(m => m.uid !== me && !isCopyMsg(m)).length;
         announce(id, t.msgs);
         if (t.stick) stickBottom(t, before.size > 0);
