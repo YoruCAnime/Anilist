@@ -1,1 +1,1 @@
-{"version": "1.9.7", "notes": "Live chat (⚡) stays on: your friend no longer has to press it again"}
+{"version": "1.9.8", "notes": "Fix: messages that could not be sent or did not come in (with and without ⚡), however many AniList tabs are open"}

@@ -2,7 +2,7 @@
 // @name         AniList DMs
 // @namespace    exos.anilist.dms
 // @author       YoruC
-// @version      1.9.7
+// @version      1.9.8
 // @description  Your private AniList message conversations as DMs: a chat button bottom right, newest messages, a red number for new ones, live preview, emojis, likes, reply / edit / delete. Add conversations with +.
 // @homepageURL  https://github.com/YoruCAnime/Anilist/tree/main/dms
 // @updateURL    https://raw.githubusercontent.com/YoruCAnime/Anilist/refs/heads/main/dms/anilist-dms.user.js
@@ -92,7 +92,7 @@
   const CACHE_KEEP = 40;       // messages remembered per conversation for instant opening
   const GROUP_GAP = 600;       // seconds: back-to-back messages by the same person closer than this share one name / picture
 
-  const VERSION = '1.9.7'; // the same as @version above
+  const VERSION = '1.9.8'; // the same as @version above
   // YoruC's conversations: on the first start they are added for whoever is IN them (the two people of each),
   // nobody else (AniList doesn't show private messages to others, and the script checks you are one of the two).
   const DEFAULT_THREADS = [1191588367, 1186054861];
@@ -253,18 +253,49 @@
     return '';
   }
   let pauseUntil = 0;
+  // 1.9.8: every request ends, one way or the other
+  async function aniFetch(url, o) {
+    const c = new AbortController(), timer = setTimeout(() => c.abort(), 30e3);
+    try {
+      const r = await fetch(url, Object.assign({ credentials: 'same-origin', signal: c.signal }, o));
+      return { ok: r.ok, status: r.status, headers: r.headers, text: await r.text() };
+    } catch (e) {
+      throw new Error(c.signal.aborted ? 'AniList did not answer (look if it is in the chat before you send it again)' : 'AniList could not be reached');
+    } finally { clearTimeout(timer); }
+  }
+  // 1.9.8: a page left open for long has an old key: AniList refuses everything with 403 "Forbidden. (Use graphql subdomain)"
+  // until a reload. So a fresh key is taken from AniList's start page (as AniList itself does it) and the request goes again, once.
+  let keyBusy = null, keyAt = 0;
+  function freshKey() {
+    if (keyBusy) return keyBusy;
+    if (Date.now() - keyAt < 20e3) return Promise.resolve(false);
+    keyAt = Date.now();
+    return (keyBusy = (async () => {
+      try {
+        const r = await aniFetch('/', { cache: 'no-store' });
+        const m = r.ok && /al_token\s*=\s*"([^"]+)"/.exec(r.text);
+        if (!m) return false;
+        (typeof unsafeWindow !== 'undefined' ? unsafeWindow : window).al_token = m[1];
+        return true;
+      } catch (e) { return false; } finally { keyBusy = null; }
+    })());
+  }
   async function gql(query, variables) {
     if (Date.now() < pauseUntil) throw new Error('AniList asked to slow down, trying again in a minute');
-    const r = await fetch('/graphql', {
-      method: 'POST', credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'x-csrf-token': token() },
+    const ask = key => aniFetch('/graphql', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'x-csrf-token': key },
       body: JSON.stringify({ query, variables }),
     });
+    const key = token();
+    let r = await ask(key);
+    if ((r.status === 419 || r.status === 403 && /graphql subdomain/i.test(r.text)) && (token() !== key || await freshKey())) r = await ask(token());
     if (r.status === 429) {
       pauseUntil = Date.now() + 1000 * +(r.headers.get('Retry-After') || 60);
       throw new Error('AniList asked to slow down, trying again in a minute');
     }
-    const j = await r.json();
+    let j;
+    try { j = JSON.parse(r.text); } catch (e) { throw new Error('AniList has trouble right now (' + r.status + ')'); }
     if (!j.data || (j.errors && j.errors.length && !Object.values(j.data).some(Boolean))) {
       throw new Error((j.errors && j.errors[0] && j.errors[0].message) || 'HTTP ' + r.status);
     }
@@ -1396,6 +1427,59 @@
   const liveMine = m => !!(m && m.live && m.p === LP && m.w && m.w === fbUid());
   const liveOn = id => !!liveKeyRaw(id) && !store.get('adm:liveoff:' + id, false);
 
+  // 1.9.8: no request to the live server waits forever (a browser out of connections, a blocker, bad wifi)
+  async function fbFetch(url, o, ms) {
+    const c = new AbortController(), timer = setTimeout(() => c.abort(), ms || 12e3);
+    try {
+      const r = await fetch(url, Object.assign({}, o, { signal: c.signal }));
+      const text = await r.text();                     // the answer itself counts too
+      return { ok: r.ok, status: r.status, json: async () => JSON.parse(text) };
+    } catch (e) { throw new Error(c.signal.aborted ? 'the live server did not answer' : 'the live server could not be reached'); } finally { clearTimeout(timer); }
+  }
+
+  // 1.9.8: a browser allows 6 connections to one server, all AniList tabs together. Every tab kept 2 live streams open, so
+  // with three tabs nothing else got through: messages hung on "Sending…". Now two tabs at most hold streams; the one
+  // you look at always gets a place (it takes it from a tab in the background). The others follow through this browser's
+  // storage and the normal background check.
+  const SLOT = { have: 0, id: 0, busy: false, drop: null, no: false };
+  const slotKeep = () => document.visibilityState === 'visible' || !!YT.shared;   // not to be taken from this tab
+  const slotNote = () => { if (SLOT.have) store.set('adm:slot:' + SLOT.have, { tab: TAB, keep: slotKeep() }); };
+  function slotLost(n) {
+    if (SLOT.have !== n) return;
+    SLOT.have = 0; SLOT.drop = null;
+    if (T) { clearTimeout(T.esWait); T.esWait = 0; liveStop(T); }
+    ytStopWatch(); sideStop();
+  }
+  // asks for a place; true = this tab may open streams
+  async function slotTake() {
+    while (SLOT.busy) await liveWait(40);
+    if (SLOT.have || SLOT.no) return true;
+    SLOT.busy = true;
+    const ask = (n, opt) => new Promise(done => {
+      let id = 0;
+      navigator.locks.request('adm-stream-' + n, opt, lock => {
+        if (!lock) { done(false); return undefined; }
+        SLOT.have = n; id = ++SLOT.id; slotNote(); done(true);
+        return new Promise(free => { SLOT.drop = free; });
+      }).then(() => {}, e => {
+        if (id) { if (SLOT.id === id) slotLost(n); }   // another tab took it over
+        else if (!e || e.name !== 'AbortError') SLOT.no = true;
+        done(false);
+      });
+    });
+    try {
+      if (!navigator.locks) { SLOT.no = true; return true; }
+      for (const n of [1, 2]) if (await ask(n, { ifAvailable: true })) return true;
+      if (SLOT.no) return true;
+      if (slotKeep()) {
+        const n = [1, 2].find(x => !(store.get('adm:slot:' + x, null) || {}).keep);
+        if (n && await ask(n, { steal: true })) return true;
+      }
+      return SLOT.no;
+    } catch (e) { SLOT.no = true; return true; } finally { SLOT.busy = false; }
+  }
+  function slotDrop() { if (SLOT.drop && !T && !YT.shared) { const f = SLOT.drop; slotLost(SLOT.have); f(); } }
+
   // an anonymous Firebase sign-in for this browser (no account; kept and refreshed here)
   let fbBusy = null;
   async function fbToken() {
@@ -1405,11 +1489,11 @@
     fbBusy = (async () => {
       let r, j;
       if (a && a.ref) {
-        r = await fetch('https://securetoken.googleapis.com/v1/token?key=' + FB.key, { method: 'POST', credentials: 'omit',
+        r = await fbFetch('https://securetoken.googleapis.com/v1/token?key=' + FB.key, { method: 'POST', credentials: 'omit',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(a.ref) });
         if (r.ok) { j = await r.json(); const n = { uid: j.user_id, tok: j.id_token, ref: j.refresh_token, exp: Date.now() + (+j.expires_in || 3600) * 1000 }; store.set('adm:fb', n); return n; }
       }
-      r = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=' + FB.key, { method: 'POST', credentials: 'omit',
+      r = await fbFetch('https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=' + FB.key, { method: 'POST', credentials: 'omit',
         headers: { 'Content-Type': 'application/json' }, body: '{"returnSecureToken":true}' });
       if (!r.ok) throw new Error('live chat sign-in failed (' + r.status + ')');
       j = await r.json();
@@ -1419,10 +1503,10 @@
     })();
     try { return await fbBusy; } finally { fbBusy = null; }
   }
-  async function fbReq(path, method, body) {
+  async function fbReq(path, method, body, ms) {
     const a = await fbToken();
-    return fetch(FB.db + path + '.json?auth=' + encodeURIComponent(a.tok), { method: method || 'GET', credentials: 'omit', cache: 'no-store',
-      headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined, body: body !== undefined ? JSON.stringify(body) : undefined });
+    return fbFetch(FB.db + path + '.json?auth=' + encodeURIComponent(a.tok), { method: method || 'GET', credentials: 'omit', cache: 'no-store',
+      headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined, body: body !== undefined ? JSON.stringify(body) : undefined }, ms);
   }
 
   // the key, the scrambling and the room name
@@ -1535,7 +1619,7 @@
   function liveFindKey(id, msgs) {
     const k = (msgs || []).filter(isKeyMsg).sort((a, b) => a.id - b.id).pop();
     if (!k || k.id <= store.get('adm:lkid:' + id, 0)) return;
-    const same = liveKeyRaw(id) === k.md.match(LIVE_RE)[1];   // 1.9.7: the same key posted again (liveKeyNear) changes nothing for you
+    const same = liveKeyRaw(id) === k.md.match(LIVE_RE)[1];   // 1.9.7: the same key posted again changes nothing for you (your ⚡ off stays off)
     store.set('adm:lk:' + id, k.md.match(LIVE_RE)[1]);
     if (T && T.id === id) setTimeout(ytFollow, 0);
     store.set('adm:lkid:' + id, k.id);
@@ -1563,13 +1647,31 @@
     const mine = [i.from, i.to].find(x => x && x.id === me) || { id: me, name: 'You', av: '' };
     const o = { u: me, n: mine.name, a: mine.av, x: raw };
     const sealed = await liveSeal(k, o);
-    const a = await fbToken();
-    const r = await fbReq('/' + LP + '/' + k.room + '/m', 'POST', Object.assign(sealed, { t: { '.sv': 'timestamp' }, w: a.uid }));
-    if (!r.ok) throw new Error('live chat refused it (' + r.status + ')');
-    const j = await r.json();
-    liveOpened.set(j.name, { c: sealed.c, o });
-    if (!liveMsgsOf(t.id).some(m => m.id === 'L' + j.name)) liveStore(t.id, liveMsgsOf(t.id).concat(liveMsg(j.name, Date.now(), o, a.uid, LP)));
+    const name = 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), path = '/' + LP + '/' + k.room + '/m/' + name;
+    let uid = '', bad = '';
+    const put = async ms => {
+      const a = await fbToken(); uid = a.uid;
+      const r = await fbReq(path, 'PUT', Object.assign({}, sealed, { t: { '.sv': 'timestamp' }, w: a.uid }), ms);
+      if (!r.ok) throw new Error('live chat refused it (' + r.status + ')');
+    };
+    try { await put(7e3); } catch (e) {
+      bad = e.message;
+      try {                                            // did it get there after all? no: once more with a fresh sign-in
+        const was = await fbReq(path, 'GET', undefined, 4e3);
+        if (was.ok && await was.json()) bad = '';
+        else {
+          const fa = store.get('adm:fb', null);
+          if (fa && fa.exp) store.set('adm:fb', Object.assign(fa, { exp: 0 }));
+          await put(5e3); bad = '';
+        }
+      } catch (e2) {}
+    }
+    if (bad) { liveDown = Date.now() + 60e3; throw Object.assign(new Error(bad), { live: true }); }
+    liveDown = 0;
+    liveOpened.set(name, { c: sealed.c, o });
+    if (!liveMsgsOf(t.id).some(m => m.id === 'L' + name)) liveStore(t.id, liveMsgsOf(t.id).concat(liveMsg(name, Date.now(), o, uid, LP)));
   }
+  let liveDown = 0;                                    // live chat did not take a message: AniList is used until then
   // your own live message: change it (keeps its time) or take it away
   async function liveEdit(t, m, text) {
     if (!liveMine(m)) throw new Error('only the browser that sent it can change it');
@@ -1600,10 +1702,10 @@
   async function liveStream(t) {
     liveStop(t);
     const k = await liveKeyOf(t.id);
-    if (!k || T !== t) return;
+    if (!k || T !== t || !await slotTake() || T !== t) return;
     let a;
     try { a = await fbToken(); } catch (e) { return; }
-    if (T !== t) return;
+    if (T !== t || !SLOT.have && !SLOT.no) return;
     liveStop(t);
     const es = t.es = new EventSource(FB.db + '/' + LP + '/' + k.room + '/m.json?auth=' + encodeURIComponent(a.tok));
     t.esAt = Date.now();
@@ -1659,6 +1761,7 @@
   function liveWatch(t) {
     if (t && T === t && liveKeyRaw(t.id)) ytFollow();
     if (!t || T !== t || !liveKeyRaw(t.id) || t.esWait && !t.es) return;
+    if (!SLOT.have && !SLOT.no && document.hidden) { liveStream(t); return; }   // no place, nobody looking: the background check is enough
     if (!t.es || t.es.readyState === 2 || Date.now() - (t.esAt || 0) > 75e3) {
       liveStream(t);
       liveFetch(t.id).then(() => liveUpdated(t)).catch(() => {});
@@ -1718,21 +1821,9 @@
     tried[t.id] = Date.now(); store.set('adm:lauto', tried);
     liveStart(t);
   }
-  // 1.9.7: "my ⚡ is on, why is theirs off?" A plugin finds the key in the newest replies it loads. Once the key reply is
-  // far back, a browser that lost the key (wiped data, another device) never saw it again. The plugin that still has
-  // it posts the same key again as one hidden reply when the old one is out of sight (at most every 10 minutes; the
-  // person with the lower AniList number goes first, the other only if it is still missing 90 s later).
-  function liveKeyNear(t) {
-    const id = t.id, i = info[id] || {};
-    if (T !== t || !i.private || !me || t.liveBusy || !liveOn(id) || !store.get('adm:lkid:' + id, 0)) return;
-    if (t.count < PER || t.msgs.some(isKeyMsg)) { t.keyGone = 0; return; }
-    const other = otherOf(i), now = Date.now();
-    if (!other || !other.id || now - store.get('adm:lkre:' + id, 0) < 10 * 60e3) return;
-    if (me > other.id) { t.keyGone = t.keyGone || now; if (now - t.keyGone < 90e3) return; }
-    store.set('adm:lkre:' + id, now);
-    gql(Q_SEND, { a: id, t: '⚡ Live chat on (AniList DMs plugin) `dmslive:' + liveKeyRaw(id) + '`' })
-      .then(d => { if (d.SaveActivityReply) { liveFindKey(id, [slim(d.SaveActivityReply)]); if (T === t) refreshOpen(t, true); } }).catch(() => {});
-  }
+  // 1.9.8: 1.9.7 also posted the same key again when the key reply was out of sight (liveKeyNear). TAKEN OUT: a plugin
+  // older than 1.9.7 reads any newer key reply as "live chat on", so it switched ⚡ back on for a friend who had turned
+  // it off - and where the live server cannot be reached their messages then hung. Nobody's ⚡ is touched from outside.
   function liveBtn(i) {
     if (!T || i.kind !== 'message' || i.locked || !i.from || !i.to || !(i.private || i.from.id === me || i.to.id === me)) return null; // 1.8.0: public chats too
     const has = !!liveKeyRaw(T.id), on = liveOn(T.id);
@@ -2305,7 +2396,7 @@
           await liveFetch(id);
           if (T && T.id === id && JSON.stringify(liveMsgsOf(id).map(m => [m.id, m.md])) !== was) liveUpdated(T);
           liveAnnounce(id); await liveCopy(id);
-        } catch (e) {}
+        } catch (e) { if (/did not answer|not be reached/.test(e.message)) break; }
       }
       // first run ever: what is already there counts as read
       if (!store.get('adm:seeded', false)) {
@@ -3158,8 +3249,9 @@
     YT.watch = id;
     const k = await ytKey(id).catch(() => null);
     if (!k || YT.watch !== id) return;
+    if (!await slotTake()) { if (YT.watch === id) YT.watch = 0; return; }   // (asked again every few seconds by liveWatch)
     let a; try { a = await fbToken(); } catch (e) { return; }
-    if (YT.watch !== id || YT.es) return;
+    if (YT.watch !== id || YT.es || !SLOT.have && !SLOT.no) return;
     YT.es = sideStream(k, a.tok, (es, recs, old, fresh) => {
       if (YT.es !== es) return;
       const uid = fbUid();
@@ -3202,6 +3294,7 @@
     const k = await ytKey(id).catch(() => null);
     let a; try { a = await fbToken(); } catch (e) { return; }
     if (!k || SD.id !== id || SD.es) return;
+    if (!SLOT.have && !SLOT.no) { SD.id = 0; return; }
     SD.es = sideStream(k, a.tok, (es, recs, old) => { if (SD.es === es) sideGot(id, k, recs, old); }, es => {
       if (SD.es !== es) return;
       es.close(); SD.es = null;
@@ -3396,7 +3489,8 @@
   function ytFollow() {
     const id = YT.shared || (T && liveKeyRaw(T.id) ? T.id : 0);
     sideFollow();
-    if (!id) { ytStopWatch(); ytBar(); return; }
+    slotNote();
+    if (!id) { ytStopWatch(); slotDrop(); ytBar(); return; }
     ytWatch(id);
     ytBar();
   }
@@ -3709,7 +3803,6 @@
         remember(id, count, t.msgs);
         render(t);
         liveAuto(t);
-        liveKeyNear(t);
         const theirs = added.filter(m => m.uid !== me && !isCopyMsg(m)).length;
         announce(id, t.msgs);
         if (t.stick) stickBottom(t, before.size > 0);
@@ -3742,8 +3835,11 @@
     t.sending = true; t.sendBtn.disabled = true; t.sendBtn.textContent = 'Sending…';
     t.emoji.hidden = true; t.ytp.hidden = true; t.gifp.hidden = true;
     try {
-      if (liveOn(t.id)) {
-        await liveSend(t, raw);
+      let viaAni = liveOn(t.id) && Date.now() < liveDown;
+      if (liveOn(t.id) && !viaAni) {
+        try { await liveSend(t, raw); } catch (e) { if (!e.live) throw e; viaAni = true; }
+      }
+      if (liveOn(t.id) && !viaAni) {
         if (ta.value === raw) ta.value = '';
         store.del('adm:draft:' + t.id);
         grow(t); showPreview(t);
@@ -3764,7 +3860,7 @@
         markSeen(t.id, [m]);
         render(t);
         t.stick = true; stickBottom(t, true);
-        flash(t, 'Sent');
+        flash(t, viaAni ? 'Sent through AniList (live chat did not answer)' : 'Sent');
         setTimeout(() => refreshOpen(t, true), 800);
       }
     } catch (e) {
@@ -4000,6 +4096,7 @@
     window.addEventListener('focus', markFront); window.addEventListener('blur', markFront);
     window.addEventListener('pagehide', () => { const f = store.get('adm:front', null); if (f && f.tab === RING_TAB) store.set('adm:front', null); });
     document.addEventListener('visibilitychange', () => {
+      slotNote();
       markFront();
       if (document.visibilityState !== 'visible') return;
       if (ui.open && !T && listStale) { listStale = false; renderList(); }
